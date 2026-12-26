@@ -1,0 +1,14 @@
+{
+  "name": "arcounter",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "postinstall": "npm install --prefix backend && npm install --prefix frontend",
+    "start": "npm run build --prefix frontend && npm start --prefix backend",
+    "dev": "concurrently -k -n api,web \"npm run dev --prefix backend\" \"npm start --prefix frontend\"",
+    "test": "npm test --prefix backend"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

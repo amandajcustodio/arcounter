@@ -1,0 +1,117 @@
+<a routerLink="/ordens" class="voltar">Voltar para as ordens</a>
+
+@if (ordem(); as o) {
+  @if (resumo(); as r) {
+    <div class="cabecalho">
+      <div class="titulo-ordem">
+        <h1>Ordem {{ o.id }}</h1>
+        <span class="situacao" [class]="r.situacao">{{ rotulos[r.situacao] }}</span>
+      </div>
+      <button type="button" class="botao texto-perigo" (click)="excluirOrdem(o)">Excluir ordem</button>
+    </div>
+
+    <section class="cartao">
+      <form class="datas" (submit)="$event.preventDefault(); salvarDatas(o)">
+        <div>
+          <label for="criacao">Data de criação</label>
+          <input id="criacao" type="date" required [value]="criacao()" (input)="criacao.set($any($event.target).value)" />
+        </div>
+        <div>
+          <label for="prevista">Data prevista para entrega</label>
+          <input id="prevista" type="date" required [min]="criacao()" [value]="prevista()"
+            (input)="prevista.set($any($event.target).value)" />
+        </div>
+        @if (datasMudaram()) {
+          <button type="submit" class="botao primario" [disabled]="ocupado()">Salvar datas</button>
+        }
+      </form>
+      <div class="progresso-geral">
+        <progress [value]="r.entregue" [max]="r.meta || 1" [class]="r.situacao" aria-label="Progresso da ordem"></progress>
+        <p>
+          <strong>{{ r.percentual }}%</strong>
+          <span>{{ r.entregue | number }} de {{ r.meta | number }} entregues</span>
+          <span class="apagado">Valor de venda: {{ r.valorEntregue | number }} de {{ r.valorMeta | number }}</span>
+        </p>
+      </div>
+    </section>
+  }
+
+  <ul class="linhas">
+    @for (l of o.itens; track l.id) {
+      <li class="cartao" [class.completa]="!l.restante">
+        <div class="linha">
+          <app-foto-item [foto]="l.foto" [nome]="l.nome" />
+          <div class="linha-nome">
+            <h2>{{ l.nome }}</h2>
+            <p class="apagado">{{ l.categoria }}</p>
+          </div>
+
+          <div class="faltam">
+            @if (l.restante) {
+              <span>Faltam</span><strong>{{ l.restante | number }}</strong>
+            } @else {
+              <strong class="ok">Completo</strong>
+            }
+          </div>
+
+          <div class="meta">
+            <span>{{ l.entregue | number }} entregue(s) de</span>
+            <input #meta type="number" [min]="l.entregue || 1" step="1" [value]="l.quantidade"
+              [attr.aria-label]="'Quantidade pedida de ' + l.nome" (change)="mudarMeta(l, meta)" />
+          </div>
+
+          @if (l.restante) {
+            <form class="entregar" (submit)="$event.preventDefault(); entregar(l, qtd.valueAsNumber, qtd)">
+              <input #qtd type="number" required min="1" [max]="l.restante" step="1" value="1"
+                [attr.aria-label]="'Quantidade a entregar de ' + l.nome" />
+              <button type="submit" class="botao primario" [disabled]="ocupado()">Entregar</button>
+              <button type="button" class="botao" [disabled]="ocupado()" (click)="entregar(l, l.restante, qtd)">Entregar tudo</button>
+            </form>
+          }
+        </div>
+
+        <progress [value]="l.entregue" [max]="l.quantidade" [class.concluida]="!l.restante"
+          [attr.aria-label]="'Progresso de ' + l.nome"></progress>
+
+        <div class="linha-rodape">
+          <details>
+            <summary>Histórico de entregas ({{ l.entregas.length }})</summary>
+            <ul class="historico">
+              @for (e of l.entregas; track e.id) {
+                <li>
+                  @if (entregaEmEdicao() === e.id) {
+                    <form (submit)="$event.preventDefault(); salvarEntrega(e, q.valueAsNumber, d.value)">
+                      <input #q type="number" required min="1" [max]="e.quantidade + l.restante" step="1"
+                        [value]="e.quantidade" aria-label="Quantidade entregue" />
+                      <input #d type="datetime-local" required [value]="paraCampoDataHora(e.data)" aria-label="Data da entrega" />
+                      <button type="submit" class="link" [disabled]="ocupado()">Salvar</button>
+                      <button type="button" class="link" (click)="entregaEmEdicao.set(null)">Cancelar</button>
+                    </form>
+                  } @else {
+                    <strong>+{{ e.quantidade | number }}</strong>
+                    <span>{{ e.data | date: 'dd/MM/yyyy HH:mm' }}</span>
+                    <button type="button" class="link" (click)="entregaEmEdicao.set(e.id)">Editar</button>
+                    <button type="button" class="link perigo" (click)="excluirEntrega(l, e)">Excluir</button>
+                  }
+                </li>
+              } @empty {
+                <li class="apagado">Nada entregue ainda.</li>
+              }
+            </ul>
+          </details>
+          <button type="button" class="link perigo" (click)="removerLinha(l)"
+            [attr.aria-label]="'Remover ' + l.nome + ' da ordem'">Remover da ordem</button>
+        </div>
+      </li>
+    } @empty {
+      <li class="vazio">Esta ordem está sem itens. Adicione um abaixo.</li>
+    }
+  </ul>
+
+  <section class="cartao">
+    <h2>Adicionar item à ordem</h2>
+    @if (cadastro(); as itens) {
+      <app-seletor-item [itens]="itens" [usados]="usados()" (adicionar)="adicionarLinha(o, $event)" />
+    }
+  </section>
+}
