@@ -9,11 +9,18 @@ import { Avisos } from './avisos';
     <header class="topo">
       <a routerLink="/ordens" class="marca">ARCounter</a>
       <nav>
+        <a routerLink="/painel" routerLinkActive="ativo">Dashboard</a>
         <a routerLink="/ordens" routerLinkActive="ativo">Ordens de serviço</a>
         <a routerLink="/itens" routerLinkActive="ativo">Itens</a>
+        <a routerLink="/attachments" routerLinkActive="ativo">Attachments</a>
       </nav>
     </header>
     <main><router-outlet /></main>
+    <footer class="creditos">
+      Dados e imagens de ARC Raiders: <a href="https://metaforge.app/arc-raiders">MetaForge</a>,
+      <a href="https://arctracker.io">ArcTracker</a> e <a href="https://arcraiders.wiki">ARC Raiders Wiki</a>.
+      O jogo e as imagens são © Embark Studios AB, sem vínculo com este sistema.
+    </footer>
 
     <div class="aviso-area" role="status">
       @if (avisos.mensagem(); as m) {

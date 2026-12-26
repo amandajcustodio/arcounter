@@ -1,0 +1,111 @@
+<app-janela [titulo]="item() ? 'Editar item' : novoAttachment() ? 'Cadastrar attachment' : 'Cadastrar item'" (fechou)="aoFechar()">
+  <form class="formulario" (submit)="salvar($event)">
+    <div>
+      <label for="categoria">Categoria</label>
+      <app-seletor idCampo="categoria" vazio="Escolha a categoria" [opcoes]="categorias" [valor]="categoria()" (mudou)="trocarCategoria($event)" />
+    </div>
+
+    @if (categoria(); as c) {
+      @if (c === 'Armas') {
+        <div class="dupla">
+          <div>
+            <label for="arma">Arma</label>
+            <app-seletor idCampo="arma" [opcoes]="armas()" [valor]="armaId()" (mudou)="trocarArma($event)" />
+          </div>
+          <div>
+            <label for="nivel">Nível</label>
+            <app-seletor idCampo="nivel" vazio="Escolha o nível" [opcoes]="niveis()" [valor]="nivel()" (mudou)="trocarNivel($event)" />
+          </div>
+        </div>
+      }
+
+      <div>
+        <label for="subcategoria">{{ c === 'Armas' ? 'Tipo da arma' : 'Subcategoria' }}</label>
+        <app-seletor idCampo="subcategoria" vazio="Sem subcategoria" [permiteNovo]="true" [opcoes]="subcategorias()"
+          [valor]="subcategoria()" (mudou)="subcategoria.set($event)" />
+      </div>
+
+      <div>
+        <label for="nome">Nome do item</label>
+        <input id="nome" required maxlength="100" autocomplete="off" [value]="nome()" (input)="nome.set($any($event.target).value)" />
+        @if (c === 'Armas') { <p class="dica">O nível entra no fim do nome ao salvar, como em "Il Toro Amplificada".</p> }
+      </div>
+
+      <div>
+        <label for="valor">{{ c === 'Armas' ? 'Valor da arma, sem attachments e upgrades' : 'Valor por unidade' }}</label>
+        <app-campo-valor idCampo="valor" [(valor)]="valor" />
+      </div>
+
+      @if (c === 'Itens' && subcategoria() === attachment) {
+        <div>
+          <label for="slot">Encaixe</label>
+          <app-seletor idCampo="slot" vazio="Escolha o encaixe" [opcoes]="slots" [valor]="slot()" (mudou)="trocarSlot($event)" />
+        </div>
+        @if (slot()) {
+          <fieldset>
+            <legend>Armas compatíveis</legend>
+            <div class="marcaveis">
+              @for (a of armasDoSlot(); track a.id) {
+                <label><input type="checkbox" [checked]="compativeis().includes(a.id)" (change)="alternarCompativel(a.id)" /> {{ a.nome }}</label>
+              }
+            </div>
+          </fieldset>
+        }
+      }
+
+      @if (c === 'Armas') {
+        @if (arma(); as a) {
+          <app-config-arma [arma]="a" [nivel]="nivel()" [itens]="itens()" [config]="config()" (mudou)="config.set($event)" />
+          @if (valorComConfiguracao() !== (valor() ?? 0)) {
+            <p>Valor com esta configuração: <strong class="dinheiro">{{ valorComConfiguracao() | reais }}</strong></p>
+          }
+        } @else {
+          <p class="dica">Para escolher attachments e upgrades, selecione uma arma de ARC Raiders. As regras vêm do catálogo do jogo.</p>
+        }
+      }
+
+      <fieldset>
+        <legend>Imagem</legend>
+        @if (foto(); as url) {
+          <app-recorte [foto]="url" [nome]="nome() || '?'" [(valor)]="enquadramento" />
+        }
+        <div class="envio">
+          <input #campoFoto type="file" aria-label="Enviar imagem" accept="image/jpeg,image/png,image/webp,image/gif" (change)="escolherFoto(campoFoto)" />
+          @if (podeRemoverFoto()) {
+            <button type="button" class="link" (click)="tirarFoto(campoFoto)">{{ item()?.jogoId ? 'Voltar à imagem do jogo' : 'Remover imagem' }}</button>
+          }
+        </div>
+      </fieldset>
+
+      <div>
+        <label for="descricao">Descrição</label>
+        <textarea id="descricao" rows="3" maxlength="2000" [value]="descricao()" (input)="descricao.set($any($event.target).value)"></textarea>
+      </div>
+
+      <fieldset>
+        <legend>Materiais para fabricar</legend>
+        <ul class="receita">
+          @for (m of composicao(); track m.itemId ?? m.nome; let i = $index) {
+            <li>
+              <input type="number" required min="1" step="1" [value]="m.quantidade" [attr.aria-label]="'Quantidade de ' + m.nome"
+                (input)="mudarMaterial(i, $any($event.target).valueAsNumber)" />
+              <span>{{ m.nome }}</span>
+              <button type="button" class="link perigo" [attr.aria-label]="'Tirar ' + m.nome" (click)="tirarMaterial(i)">Tirar</button>
+            </li>
+          }
+        </ul>
+        <app-seletor rotulo="Adicionar material" vazio="Adicionar material" [opcoes]="materiais()" [valor]="null" (mudou)="adicionarMaterial($event)" />
+        <div class="rendimento">
+          <label for="rendimento">Unidades que cada fabricação rende</label>
+          <input id="rendimento" type="number" required min="1" step="1" [value]="rendimento()"
+            (input)="rendimento.set($any($event.target).valueAsNumber)" />
+        </div>
+      </fieldset>
+    }
+
+    <div class="acoes">
+      <button type="button" class="botao" (click)="fechar()">Cancelar</button>
+      <button type="submit" class="botao primario" [disabled]="salvando() || !categoria()">Salvar item</button>
+    </div>
+  </form>
+</app-janela>

@@ -3,49 +3,80 @@ import { Component, OnInit, computed, inject, input, signal } from '@angular/cor
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
+import { Janela } from '../comum/janela';
+import { ReaisPipe } from '../comum/reais';
+import { Opcao, Seletor } from '../comum/seletor';
+import { Cadastro } from '../itens/cadastro';
 import { FotoItem } from '../itens/foto-item';
-import { Entrega, Item, LinhaOrdem, NovaLinha, Ordem, ROTULO_SITUACAO, paraCampoDataHora, resumir } from '../modelos';
-import { SeletorItem } from './seletor-item';
+import { Partes } from '../itens/partes';
+import {
+  Entrega, LinhaOrdem, NovaLinha, Ordem, ROTULO_SLOT, ROTULO_STATUS, STATUS, Status, paraCampoDataHora, resumir, rotuloNivel,
+} from '../modelos';
+import { Acompanhamento } from './acompanhamento';
+import { Concluir } from './concluir';
+import { FormLinha } from './form-linha';
+import { ProgressoOrdem } from './progresso-ordem';
 
 @Component({
   selector: 'app-ordem',
-  imports: [RouterLink, DatePipe, DecimalPipe, FotoItem, SeletorItem],
+  imports: [
+    RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Concluir, Acompanhamento,
+  ],
   templateUrl: './ordem.html',
 })
 export class OrdemPagina implements OnInit {
   private readonly api = inject(Api);
   private readonly avisos = inject(Avisos);
   private readonly router = inject(Router);
+  protected readonly cadastro = inject(Cadastro);
 
   /** Vem da rota /ordens/:id */
   readonly id = input.required<string>();
 
-  protected readonly rotulos = ROTULO_SITUACAO;
+  protected readonly rotulosSlot = ROTULO_SLOT;
+  protected readonly rotuloNivel = rotuloNivel;
   protected readonly paraCampoDataHora = paraCampoDataHora;
+  protected readonly opcoesStatus: Opcao<Status>[] = STATUS.map((s) => ({ valor: s, rotulo: ROTULO_STATUS[s] }));
 
   protected readonly ordem = signal<Ordem | null>(null);
-  protected readonly cadastro = signal<Item[] | null>(null);
   protected readonly criacao = signal('');
   protected readonly prevista = signal('');
   protected readonly ocupado = signal(false);
   protected readonly entregaEmEdicao = signal<number | null>(null);
+  protected readonly linhaEmEdicao = signal<LinhaOrdem | null>(null);
+  protected readonly acompanhando = signal(false);
 
   protected readonly resumo = computed(() => {
     const ordem = this.ordem();
     return ordem && resumir(ordem);
   });
-  protected readonly usados = computed(() => (this.ordem()?.itens ?? []).map((l) => l.itemId));
+  /** Tudo pronto, mas o status foi definido à mão e não mudou sozinho. */
+  protected readonly podeConcluir = computed(() => {
+    const [ordem, resumo] = [this.ordem(), this.resumo()];
+    return !!ordem && !!resumo?.total && resumo.concluidos === resumo.total && ordem.status !== 'concluida';
+  });
+  protected readonly edicao = computed(() => {
+    const l = this.linhaEmEdicao();
+    return (
+      l && {
+        itemId: l.itemId,
+        quantidade: l.quantidade,
+        observacao: l.observacao,
+        valorBase: l.valorBase,
+        attachments: l.attachments.map((a) => a.itemId),
+        upgrades: l.upgrades.map((u) => u.id),
+        gravada: l,
+      }
+    );
+  });
   protected readonly datasMudaram = computed(() => {
     const ordem = this.ordem();
     return !!ordem && (ordem.dataCriacao !== this.criacao() || ordem.dataPrevista !== this.prevista());
   });
 
   async ngOnInit() {
-    const [ordem, itens] = await Promise.all([
-      this.avisos.tentar(this.api.buscarOrdem(this.id())),
-      this.avisos.tentar(this.api.listarItens()),
-    ]);
-    if (itens) this.cadastro.set(itens.valor);
+    this.cadastro.carregar();
+    const ordem = await this.avisos.tentar(this.api.buscarOrdem(this.id()));
     if (!ordem) {
       this.router.navigate(['/ordens']);
       return;
@@ -58,6 +89,10 @@ export class OrdemPagina implements OnInit {
   protected async salvarDatas(ordem: Ordem) {
     const datas = { dataCriacao: this.criacao(), dataPrevista: this.prevista() };
     await this.aplicar(this.api.editarOrdem(ordem.id, datas), 'Datas atualizadas.');
+  }
+
+  protected async mudarStatus(ordem: Ordem, status: Status) {
+    await this.aplicar(this.api.mudarStatus(ordem.id, status), `Status: ${ROTULO_STATUS[status]}.`);
   }
 
   protected async excluirOrdem(ordem: Ordem) {
@@ -75,10 +110,27 @@ export class OrdemPagina implements OnInit {
     await this.aplicar(this.api.adicionarLinha(ordem.id, linha), 'Item adicionado.');
   }
 
+  protected async salvarLinha(linha: LinhaOrdem, dados: NovaLinha) {
+    const { itemId, ...alteracoes } = dados;
+    if (await this.aplicar(this.api.editarLinha(linha.id, alteracoes), 'Item da ordem atualizado.')) {
+      this.linhaEmEdicao.set(null);
+    }
+  }
+
+  protected async usarValorAtual(linha: LinhaOrdem) {
+    if (await this.aplicar(this.api.editarLinha(linha.id, { atualizarValores: true }), 'Valores atualizados pelo cadastro.')) {
+      this.linhaEmEdicao.set(null);
+    }
+  }
+
+  protected async concluir(linha: LinhaOrdem, concluidos: number) {
+    await this.aplicar(this.api.concluir(linha.id, concluidos), `${linha.nome}: ${concluidos} de ${linha.quantidade} concluído(s).`);
+  }
+
   protected async mudarMeta(linha: LinhaOrdem, campo: HTMLInputElement) {
     const quantidade = campo.valueAsNumber;
     if (quantidade === linha.quantidade) return;
-    const ok = await this.aplicar(this.api.editarLinha(linha.id, quantidade), 'Quantidade atualizada.');
+    const ok = await this.aplicar(this.api.editarLinha(linha.id, { quantidade }), 'Quantidade atualizada.');
     if (!ok) campo.value = String(linha.quantidade);
   }
 

@@ -4,6 +4,7 @@ const express = require('express');
 const { criarApp } = require('./app');
 const { abrirLocal } = require('./db');
 const { fotosNaPasta } = require('./fotos');
+const { prepararCatalogo } = require('./catalogo');
 
 const PASTA_SITE = path.join(__dirname, '../../frontend/dist/frontend/browser');
 const pastaDados = process.env.ARCOUNTER_DADOS || path.join(__dirname, '../data');
@@ -12,6 +13,7 @@ const porta = Number(process.env.PORT) || 3000;
 
 async function iniciar() {
   const db = await abrirLocal(path.join(pastaDados, 'banco'));
+  await prepararCatalogo(db);
   const app = criarApp({
     db,
     fotos: fotosNaPasta(pastaUploads),

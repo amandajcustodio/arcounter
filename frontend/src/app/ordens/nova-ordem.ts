@@ -1,15 +1,17 @@
-import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
+import { Janela } from '../comum/janela';
+import { ReaisPipe } from '../comum/reais';
+import { Cadastro } from '../itens/cadastro';
 import { FotoItem } from '../itens/foto-item';
-import { Item, NovaLinha, diaLocal } from '../modelos';
-import { SeletorItem } from './seletor-item';
+import { NovaLinha, diaLocal } from '../modelos';
+import { FormLinha } from './form-linha';
 
 @Component({
   selector: 'app-nova-ordem',
-  imports: [RouterLink, DecimalPipe, FotoItem, SeletorItem],
+  imports: [RouterLink, ReaisPipe, FotoItem, FormLinha, Janela],
   template: `
     <a routerLink="/ordens" class="voltar">Voltar para as ordens</a>
     <div class="cabecalho"><h1>Nova ordem de serviço</h1></div>
@@ -26,31 +28,41 @@ import { SeletorItem } from './seletor-item';
       </div>
     </section>
 
-    <section class="cartao">
-      <h2>Itens da ordem</h2>
-      @if (itens(); as cadastro) {
-        <app-seletor-item [itens]="cadastro" [usados]="usados()" (adicionar)="adicionar($event)" />
-      }
-      <ul class="linhas-novas">
-        @for (l of linhas(); track l.itemId) {
-          <li>
-            <app-foto-item [foto]="l.item.foto" [nome]="l.item.nome" />
-            <div>
-              <strong>{{ l.item.nome }}</strong>
-              <p class="apagado">{{ l.item.categoria }}</p>
-            </div>
-            <input type="number" min="1" step="1" [value]="l.quantidade"
-              [attr.aria-label]="'Quantidade de ' + l.item.nome"
-              (input)="mudarQuantidade(l.itemId, $any($event.target).valueAsNumber)" />
-            <button type="button" class="botao texto-perigo" (click)="remover(l.itemId)"
-              [attr.aria-label]="'Remover ' + l.item.nome">Remover</button>
-          </li>
+    @if (cadastro.itens(); as itens) {
+      @if (cadastro.catalogo(); as catalogo) {
+        <section class="cartao">
+          <h2>Itens da ordem</h2>
+          <app-form-linha #novo [itens]="itens" [catalogo]="catalogo" (enviou)="adicionar($event)" />
+          <ul class="linhas-novas">
+            @for (l of detalhadas(); track l.chave) {
+              <li>
+                <app-foto-item [foto]="l.item.foto" [nome]="l.item.nome" [enquadramento]="l.item.enquadramento" />
+                <div>
+                  <strong>{{ l.item.nome }}</strong>
+                  <p class="apagado">{{ l.item.categoria }}{{ l.config.length ? ' · ' + l.config.join(', ') : '' }}</p>
+                  @if (l.linha.observacao) { <p class="apagado">{{ l.linha.observacao }}</p> }
+                </div>
+                <input type="number" min="1" step="1" [value]="l.linha.quantidade" [attr.aria-label]="'Quantidade de ' + l.item.nome"
+                  (input)="mudar(l.chave, { quantidade: $any($event.target).valueAsNumber })" />
+                <p class="precos"><strong class="dinheiro">{{ l.total | reais }}</strong><span class="apagado">{{ l.unitario | reais }} cada</span></p>
+                <div class="acoes">
+                  <button type="button" class="botao" [attr.aria-label]="'Editar ' + l.item.nome" (click)="editando.set(l.chave)">Editar</button>
+                  <button type="button" class="botao texto-perigo" [attr.aria-label]="'Remover ' + l.item.nome" (click)="remover(l.chave)">Remover</button>
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+        @if (emEdicao(); as l) {
+          <app-janela [titulo]="'Editar ' + l.item.nome" (fechou)="editando.set(null)">
+            <app-form-linha prefixo="editar-" [itens]="itens" [catalogo]="catalogo" [inicial]="l.inicial" (enviou)="salvarEdicao(l.chave, l.inicial.valorBase, $event)" />
+          </app-janela>
         }
-      </ul>
-    </section>
+      }
+    }
 
     <div class="rodape">
-      <p class="apagado">Valor de venda da meta: <strong>{{ valorTotal() | number }}</strong></p>
+      <p>Valor total da ordem: <strong class="dinheiro grande">{{ valorTotal() | reais }}</strong></p>
       <button type="button" class="botao primario" [disabled]="salvando()" (click)="salvar()">
         Criar ordem de serviço
       </button>
@@ -61,46 +73,75 @@ export class NovaOrdemPagina {
   private readonly api = inject(Api);
   private readonly avisos = inject(Avisos);
   private readonly router = inject(Router);
-  private readonly seletor = viewChild(SeletorItem);
+  protected readonly cadastro = inject(Cadastro);
+  private readonly formulario = viewChild<FormLinha>('novo');
 
   protected readonly criacao = signal(diaLocal());
   protected readonly prevista = signal(diaLocal(7));
-  protected readonly itens = signal<Item[] | null>(null);
-  protected readonly linhas = signal<(NovaLinha & { item: Item })[]>([]);
+  protected readonly linhas = signal<{ chave: number; linha: NovaLinha }[]>([]);
+  protected readonly editando = signal<number | null>(null);
   protected readonly salvando = signal(false);
+  private proxima = 1;
 
-  protected readonly usados = computed(() => this.linhas().map((l) => l.itemId));
-  protected readonly valorTotal = computed(() =>
-    this.linhas().reduce((soma, l) => soma + (l.quantidade || 0) * l.item.valorVenda, 0),
-  );
+  protected readonly detalhadas = computed(() => {
+    const itens = this.cadastro.itens() ?? [];
+    return this.linhas().flatMap(({ chave, linha }) => {
+      const item = itens.find((i) => i.id === linha.itemId);
+      if (!item) return [];
+      const attachments = itens.filter((i) => linha.attachments.includes(i.id));
+      const arma = this.cadastro.catalogo()?.armas.find((a) => a.id === item.arma);
+      const upgrades = (arma?.upgrades ?? []).filter((u) => linha.upgrades.includes(u.id));
+      const valorBase = linha.valorBase ?? item.valorVenda;
+      const unitario =
+        valorBase + attachments.reduce((s, a) => s + a.valorVenda, 0) + upgrades.reduce((s, u) => s + u.valor, 0);
+      return {
+        chave,
+        linha,
+        item,
+        inicial: { ...linha, valorBase },
+        config: [...attachments, ...upgrades].map((x) => x.nome),
+        unitario,
+        total: unitario * (linha.quantidade || 0),
+      };
+    });
+  });
+  protected readonly emEdicao = computed(() => this.detalhadas().find((l) => l.chave === this.editando()));
+  protected readonly valorTotal = computed(() => this.detalhadas().reduce((soma, l) => soma + l.total, 0));
 
   constructor() {
-    this.avisos.tentar(this.api.listarItens()).then((r) => r && this.itens.set(r.valor));
+    this.cadastro.carregar();
   }
 
   protected adicionar(linha: NovaLinha) {
-    const item = this.itens()?.find((i) => i.id === linha.itemId);
-    if (item) this.linhas.update((ls) => [...ls, { ...linha, item }]);
+    this.linhas.update((ls) => [...ls, { chave: this.proxima++, linha }]);
   }
 
-  protected mudarQuantidade(itemId: number, quantidade: number) {
-    this.linhas.update((ls) => ls.map((l) => (l.itemId === itemId ? { ...l, quantidade } : l)));
+  protected mudar(chave: number, dados: Partial<NovaLinha>) {
+    this.linhas.update((ls) => ls.map((l) => (l.chave === chave ? { ...l, linha: { ...l.linha, ...dados } } : l)));
   }
 
-  protected remover(itemId: number) {
-    this.linhas.update((ls) => ls.filter((l) => l.itemId !== itemId));
+  protected salvarEdicao(chave: number, valorAnterior: number, dados: NovaLinha) {
+    const antes = this.linhas().find((l) => l.chave === chave)?.linha;
+    // "valorBase" só vem quando foi alterado; senão, continua o que já valia.
+    const valorBase = dados.valorBase ?? (antes?.valorBase === undefined ? undefined : valorAnterior);
+    this.mudar(chave, { ...dados, valorBase });
+    this.editando.set(null);
+  }
+
+  protected remover(chave: number) {
+    this.linhas.update((ls) => ls.filter((l) => l.chave !== chave));
   }
 
   protected async salvar() {
     // Inclui o item que foi escolhido mas ficou sem clicar em "Adicionar item".
-    this.seletor()?.enviar();
+    this.formulario()?.enviar();
 
     this.salvando.set(true);
     const criada = await this.avisos.tentar(
       this.api.criarOrdem({
         dataCriacao: this.criacao(),
         dataPrevista: this.prevista(),
-        itens: this.linhas().map(({ itemId, quantidade }) => ({ itemId, quantidade })),
+        itens: this.linhas().map((l) => l.linha),
       }),
     );
     this.salvando.set(false);

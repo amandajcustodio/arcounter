@@ -1,0 +1,280 @@
+// Regras do jogo, com o catálogo real que acompanha o sistema. O banco é criado uma vez para o arquivo.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { criarApp } = require('../src/app');
+const { abrirLocal } = require('../src/db');
+const { prepararCatalogo, importarCatalogo } = require('../src/catalogo');
+const catalogo = require('../src/catalogo/arc-raiders.json');
+
+let db, servidor, base, itens;
+
+before(async () => {
+  db = await abrirLocal();
+  await prepararCatalogo(db);
+  const fotos = { salvar: async () => '/uploads/x.png', apagar: async () => {} };
+  const app = criarApp({ db, fotos, catalogo: { baixar: async () => { throw new Error('fora do ar'); } } });
+  servidor = app.listen(0, '127.0.0.1');
+  await new Promise((ok) => servidor.once('listening', ok));
+  base = `http://127.0.0.1:${servidor.address().port}/api`;
+  itens = (await api('GET', '/itens')).corpo;
+});
+after(async () => {
+  servidor.closeAllConnections();
+  await new Promise((ok) => servidor.close(ok));
+  await db.fechar();
+});
+
+async function api(metodo, rota, corpo) {
+  const res = await fetch(base + rota, {
+    method: metodo,
+    headers: corpo ? { 'Content-Type': 'application/json' } : {},
+    body: corpo && JSON.stringify(corpo),
+  });
+  return { status: res.status, corpo: res.status === 204 ? null : await res.json() };
+}
+const achar = (nome) => {
+  const item = itens.find((i) => i.nome === nome);
+  assert.ok(item, nome);
+  return item;
+};
+const id = (nome) => achar(nome).id;
+const DATAS = { dataCriacao: '2026-03-02', dataPrevista: '2026-03-09' };
+const novaOrdem = async (linhas, datas = DATAS) => {
+  const r = await api('POST', '/ordens', { ...datas, itens: linhas });
+  assert.equal(r.status, 201, JSON.stringify(r.corpo));
+  return r.corpo;
+};
+const recusa = async (promessa, trecho) => {
+  const { status, corpo } = await promessa;
+  assert.equal(status, 400, JSON.stringify(corpo));
+  assert.match(corpo.erro, trecho);
+};
+
+test('catálogo: categorias, níveis, nomes, imagens e nada solto', () => {
+  assert.equal(itens.length, catalogo.itens.length);
+  assert.deepEqual([...new Set(itens.map((i) => i.categoria))].sort(), ['Armas', 'Itens', 'Moeda']);
+  assert.deepEqual(
+    itens.filter((i) => i.arma === 'il-toro').map((i) => i.nome),
+    ['Il Toro 1', 'Il Toro 2', 'Il Toro 3', 'Il Toro 4', 'Il Toro Amplificada'],
+  );
+  assert.ok(achar('Coins').categoria === 'Moeda');
+  assert.deepEqual(itens.filter((i) => !i.foto), []);
+  assert.deepEqual(itens.flatMap((i) => i.composicao).filter((m) => !m.itemId), []);
+  assert.ok(itens.every((i) => i.valorVenda === 0), 'o valor em reais não é inventado');
+});
+
+test('attachments: limite, compatibilidade e um por encaixe', async () => {
+  const por = (arma, nomes) => api('POST', '/ordens', { ...DATAS, itens: [{ itemId: id(arma), quantidade: 1, attachments: nomes.map(id) }] });
+  const cheio = await por('Il Toro 1', ['Shotgun Choke I', 'Vertical Grip I', 'Extended Shotgun Mag I', 'Padded Stock']);
+  assert.equal(cheio.corpo.itens[0].attachments.length, 4);
+  await recusa(por('Hairpin 1', ['Extended Light Mag I', 'Extended Light Mag II']), /no máximo 1/);
+  await recusa(por('Il Toro 1', ['Compensator I']), /não é compatível/);
+  await recusa(por('Il Toro 1', ['Vertical Grip I', 'Angled Grip I']), /Só cabe um/);
+  await recusa(por('Jupiter', ['Padded Stock']), /no máximo 0/);
+  await recusa(por('Metal Parts', ['Padded Stock']), /Só armas/);
+});
+
+test('upgrades: só na Amplificada, com pré-requisitos, conflitos e encaixes bloqueados', async () => {
+  const por = (arma, upgrades, attachments = []) =>
+    api('POST', '/ordens', { ...DATAS, itens: [{ itemId: id(arma), quantidade: 1, upgrades, attachments: attachments.map(id) }] });
+  assert.equal((await por('Il Toro Amplificada', ['more-reload', 'slug-rounds'])).status, 201);
+  assert.equal((await por('Aphelion Amplificada', ['bigger-mag', 'charged-burst', 'increased-burst', 'incendiary-rounds'])).status, 201);
+  await recusa(por('Il Toro 4', ['slug-rounds']), /Somente armas Amplificadas/);
+  await recusa(por('Il Toro Amplificada', ['drum-mag']), /não existe para/);
+  await recusa(por('Il Toro Amplificada', ['slug-rounds', 'slug-rounds']), /repetido/);
+  await recusa(por('Rattler Amplificada', ['drum-mag']), /exige "More Reload"/);
+  await recusa(por('Kettle Amplificada', ['x-rounds', 'full-auto']), /não pode ser usado com/);
+  await recusa(por('Kettle Amplificada', ['x-rounds'], ['Extended Light Mag I']), /impede usar/);
+});
+
+test('cadastro de arma: nível no nome, níveis que existem e edição preservada na sincronização', async () => {
+  const nova = { nome: 'Toro especial', categoria: 'Armas', arma: 'il-toro', nivel: 5, valorVenda: 15050 };
+  const criada = (await api('POST', '/itens', nova)).corpo;
+  assert.equal(criada.nome, 'Toro especial Amplificada');
+  assert.equal(criada.valorVenda, 15050);
+  assert.equal((await api('PUT', `/itens/${criada.id}`, { nivel: 3 })).corpo.nome, 'Toro especial 3');
+  await recusa(api('POST', '/itens', { ...nova, arma: 'jupiter', nivel: 3 }), /não tem nível 3/);
+  await recusa(api('POST', '/itens', { ...nova, arma: 'ferro' }), /não tem versão Amplificada/);
+  await recusa(api('POST', '/itens', { ...nova, categoria: 'Outra' }), /categoria/);
+
+  const ferro = achar('Ferro 1');
+  const excluido = achar('Abyss (Outfit)');
+  assert.equal((await api('DELETE', `/itens/${excluido.id}`)).status, 204);
+  await api('PUT', `/itens/${ferro.id}`, { descricao: 'Minha descrição', valorVenda: 990 });
+  const alterado = structuredClone(catalogo);
+  Object.assign(alterado.itens.find((i) => i.nome === 'Ferro 1'), { descricao: 'Do jogo', raridade: 'Nova' });
+  await importarCatalogo(db, alterado);
+  const depois = (await api('GET', `/itens/${ferro.id}`)).corpo;
+  assert.deepEqual([depois.descricao, depois.valorVenda, depois.raridade], ['Minha descrição', 990, 'Nova']);
+  assert.equal((await api('GET', `/itens/${excluido.id}`)).status, 404, 'item excluído não volta');
+  assert.equal((await api('GET', '/itens')).corpo.length, itens.length, 'nada duplicado');
+  await importarCatalogo(db, catalogo);
+});
+
+test('materiais: soma os níveis anteriores, attachments e upgrades', async () => {
+  const ordem = await novaOrdem([
+    { itemId: id('Il Toro Amplificada'), quantidade: 2, upgrades: ['more-reload'], attachments: [id('Vertical Grip II')] },
+  ]);
+  const total = Object.fromEntries(ordem.materiais.map((m) => [m.nome, m.total]));
+  // Níveis 1 a 4: 5+3+4+4 Mechanical Components, 6+1 Simple, 1+1 Heavy; attachment: 2 Mechanical e 3 Duct Tape.
+  assert.deepEqual(total, {
+    'Mechanical Components': 36,
+    'Simple Gun Parts': 14,
+    'Heavy Gun Parts': 4,
+    'Amplification Module MK. II': 2,
+    'Duct Tape': 6,
+    'Propellant Valve Assembly': 4,
+  });
+});
+
+test('materiais restantes: 8, abate 3, restam 5; e munição é feita em lotes', async () => {
+  const criar = async (nome, quantidade) =>
+    (await api('POST', '/itens', { nome, categoria: 'Itens', valorVenda: 100, composicao: [{ itemId: id('Wires'), quantidade }] })).corpo.id;
+  const a = await criar('Item A', 3);
+  const b = await criar('Item B', 2);
+  let ordem = await novaOrdem([{ itemId: a, quantidade: 2 }, { itemId: b, quantidade: 1 }]);
+  ordem = (await api('PUT', `/ordem-itens/${ordem.itens[0].id}/concluidos`, { concluidos: 1 })).corpo;
+  const [fios] = ordem.materiais;
+  assert.deepEqual([fios.total, fios.abatido, fios.restante], [8, 3, 5]);
+
+  const municao = await novaOrdem([{ itemId: id('Light Ammo'), quantidade: 30 }]); // cada fabricação rende 25
+  assert.equal(municao.materiais.find((m) => m.nome === 'Metal Parts').total, 6);
+});
+
+test('valores: congelados na ordem, recalculados com quantidade e configuração', async () => {
+  const arma = id('Kettle 1');
+  await api('PUT', `/itens/${arma}`, { valorVenda: 15050 });
+  await api('PUT', `/itens/${id('Compensator I')}`, { valorVenda: 1000 });
+  let ordem = await novaOrdem([{ itemId: arma, quantidade: 1 }, { itemId: arma, quantidade: 3, attachments: [id('Compensator I')] }]);
+  const [l1, l2] = ordem.itens;
+  assert.deepEqual([l1.valorTotal, l2.valorUnitario, l2.valorTotal], [15050, 16050, 48150]);
+
+  await api('PUT', `/itens/${arma}`, { valorVenda: 20000 });
+  ordem = (await api('PUT', `/ordem-itens/${l1.id}`, { quantidade: 2 })).corpo;
+  assert.equal(ordem.itens[0].valorTotal, 30100, 'o cadastro não muda uma ordem existente');
+  ordem = (await api('PUT', `/ordem-itens/${l1.id}`, { atualizarValores: true })).corpo;
+  assert.equal(ordem.itens[0].valorTotal, 40000);
+  ordem = (await api('PUT', `/ordem-itens/${l2.id}`, { attachments: [], observacao: 'sem mira' })).corpo;
+  assert.deepEqual([ordem.itens[1].valorTotal, ordem.itens[1].observacao], [45150, 'sem mira']);
+
+  const comUpgrade = await api('PUT', '/catalogo/upgrades', { arma: 'il-toro', upgrade: 'slug-rounds', valor: 3000 });
+  assert.equal(comUpgrade.status, 200);
+  const outra = await novaOrdem([{ itemId: id('Il Toro Amplificada'), quantidade: 1, upgrades: ['slug-rounds'] }]);
+  assert.equal(outra.itens[0].valorUnitario, 3000);
+});
+
+test('status automático respeita o que foi definido à mão', async () => {
+  let ordem = await novaOrdem([{ itemId: id('Wires'), quantidade: 2 }]);
+  const linha = ordem.itens[0].id;
+  const concluir = async (n) => (await api('PUT', `/ordem-itens/${linha}/concluidos`, { concluidos: n })).corpo.status;
+  const definir = (status) => api('PUT', `/ordens/${ordem.id}/status`, { status });
+
+  assert.equal(ordem.status, 'pendente');
+  assert.equal(await concluir(1), 'em_andamento');
+  assert.equal(await concluir(2), 'concluida');
+  assert.equal(await concluir(1), 'em_andamento');
+  await definir('pausada');
+  assert.equal(await concluir(2), 'pausada');
+  await definir('cancelada');
+  assert.equal(await concluir(0), 'cancelada');
+  await definir('concluida');
+  assert.equal(await concluir(1), 'concluida');
+  assert.equal((await definir('qualquer')).status, 400);
+  assert.equal((await api('PUT', `/ordem-itens/${linha}/concluidos`, { concluidos: 3 })).status, 400);
+});
+
+test('entrega conta como concluído, e o que foi entregue não pode ser desmarcado', async () => {
+  const { itens: [linha] } = await novaOrdem([{ itemId: id('Wires'), quantidade: 3 }]);
+  const entregue = (await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 2 })).corpo;
+  assert.deepEqual([entregue.itens[0].concluidos, entregue.status], [2, 'em_andamento']);
+  await recusa(api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos: 1 }), /entregues 2/);
+});
+
+test('ordem encerrada guarda o cadastro da época; reaberta, volta a acompanhar', async () => {
+  const { id: item } = (await api('POST', '/itens', {
+    nome: 'Nome antigo', categoria: 'Itens', valorVenda: 100, composicao: [{ itemId: id('Wires'), quantidade: 1 }],
+  })).corpo;
+  const ordem = await novaOrdem([{ itemId: item, quantidade: 1 }]);
+  await api('PUT', `/ordem-itens/${ordem.itens[0].id}/concluidos`, { concluidos: 1 });
+  await api('PUT', `/itens/${item}`, { nome: 'Nome novo', composicao: [{ itemId: id('Oil'), quantidade: 9 }] });
+  const fechada = (await api('GET', `/ordens/${ordem.id}`)).corpo;
+  assert.deepEqual([fechada.itens[0].nome, fechada.materiais[0].nome], ['Nome antigo', 'Wires']);
+  const reaberta = (await api('PUT', `/ordens/${ordem.id}/status`, { status: 'em_andamento' })).corpo;
+  assert.deepEqual([reaberta.itens[0].nome, reaberta.materiais[0].total], ['Nome novo', 9]);
+});
+
+test('dashboard: 6 de 10 itens, valor pelos itens concluídos e filtro de período', async () => {
+  const novo = async (nome, valorVenda) => (await api('POST', '/itens', { nome, categoria: 'Itens', valorVenda })).corpo.id;
+  const caro = await novo('Caro', 10000);
+  const barato = await novo('Barato', 1000);
+  const datas = { dataCriacao: '2025-05-10', dataPrevista: '2025-05-20' };
+  const ordem = await novaOrdem([{ itemId: caro, quantidade: 4 }, { itemId: barato, quantidade: 6 }], datas);
+  await api('PUT', `/ordem-itens/${ordem.itens[1].id}/concluidos`, { concluidos: 6 });
+  const cancelada = await novaOrdem([{ itemId: barato, quantidade: 1 }], { ...datas, dataCriacao: '2025-05-11' });
+  await api('PUT', `/ordens/${cancelada.id}/status`, { status: 'cancelada' });
+
+  const { corpo } = await api('GET', '/painel?inicio=2025-05-01&fim=2025-05-31');
+  assert.deepEqual([corpo.lancados.quantidade, corpo.lancados.valor], [11, 47000]);
+  assert.deepEqual(corpo.lancados.serie.map((d) => [d.dia, d.quantidade]), [['2025-05-10', 10], ['2025-05-11', 1]]);
+  assert.deepEqual(corpo.ordens.porStatus, { pendente: 0, em_andamento: 1, pausada: 0, concluida: 0, cancelada: 1 });
+  assert.equal(corpo.ordens.valorAtingido, 6000);
+  assert.equal(corpo.ordens.valorRestanteAndamento, 40000);
+  assert.deepEqual([corpo.ordens.itensConcluidos, corpo.ordens.itensPendentes], [6, 4]);
+  assert.equal((await api('GET', '/painel?inicio=2025-06-01&fim=2025-06-30')).corpo.ordens.total, 0);
+  assert.equal((await api('GET', '/painel?inicio=2025-06-01&fim=2025-05-30')).status, 400);
+});
+
+test('item usado em receita não é excluído, e material não pode ser ele mesmo', async () => {
+  const wires = id('Wires');
+  assert.equal((await api('DELETE', `/itens/${id('Queen Reactor')}`)).status, 409);
+  await recusa(api('PUT', `/itens/${wires}`, { composicao: [{ itemId: wires, quantidade: 1 }] }), /dele mesmo/);
+});
+
+test('fontes fora do ar: o cadastro continua como está', async () => {
+  const antes = (await api('GET', '/itens')).corpo.length;
+  await db.consultar(`UPDATE catalogo SET sincronizado_em = '2020-01-01T00:00:00.000Z'`);
+  const erro = console.error;
+  console.error = () => {};
+  assert.equal((await api('POST', '/catalogo/sincronizar')).status, 502);
+  console.error = erro;
+  assert.equal((await api('GET', '/itens')).corpo.length, antes);
+});
+
+test('banco da primeira versão é migrado sem perder valores, entregas ou datas', async () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'arcounter-v1-'));
+  const { PGlite } = require('@electric-sql/pglite');
+  const antigo = await PGlite.create(pasta);
+  await antigo.exec(`
+    CREATE TABLE itens (id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, nome TEXT NOT NULL, categoria TEXT NOT NULL,
+      valor_venda INTEGER NOT NULL CHECK (valor_venda >= 0), foto TEXT);
+    CREATE TABLE ordens (id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, data_criacao TEXT NOT NULL, data_prevista TEXT NOT NULL);
+    CREATE TABLE ordem_itens (id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, ordem_id INTEGER NOT NULL REFERENCES ordens(id) ON DELETE CASCADE,
+      item_id INTEGER NOT NULL REFERENCES itens(id) ON DELETE RESTRICT, quantidade INTEGER NOT NULL CHECK (quantidade > 0), UNIQUE (ordem_id, item_id));
+    CREATE TABLE entregas (id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, ordem_item_id INTEGER NOT NULL REFERENCES ordem_itens(id) ON DELETE CASCADE,
+      quantidade INTEGER NOT NULL CHECK (quantidade > 0), data TEXT NOT NULL);
+    INSERT INTO itens (nome, categoria, valor_venda, foto) VALUES ('Ferro', 'Arma', 1000000000, '/uploads/a.png'), ('wires', 'Material', 7, NULL);
+    INSERT INTO ordens (data_criacao, data_prevista) VALUES ('2026-01-05', '2026-01-11'), ('2026-01-06', '2026-01-12');
+    INSERT INTO ordem_itens (ordem_id, item_id, quantidade) VALUES (1, 1, 10), (2, 2, 2);
+    INSERT INTO entregas (ordem_item_id, quantidade, data) VALUES (1, 4, '2026-01-07T10:00:00.000Z'), (2, 2, '2026-01-07T10:00:00.000Z');
+  `);
+  await antigo.close();
+  let migrado = await abrirLocal(pasta);
+  await prepararCatalogo(migrado);
+  await migrado.fechar();
+  migrado = await abrirLocal(pasta); // abrir de novo não pode migrar outra vez
+  const linhas = await migrado.consultar('SELECT id, nome, categoria, subcategoria, valor_venda::float8 AS v, foto, jogo_id FROM itens WHERE id < 3 ORDER BY id');
+  assert.deepEqual(linhas, [
+    { id: 1, nome: 'Ferro', categoria: 'Armas', subcategoria: null, v: 100000000000, foto: '/uploads/a.png', jogo_id: null },
+    { id: 2, nome: 'wires', categoria: 'Itens', subcategoria: 'Material', v: 700, foto: null, jogo_id: 'wires-recipe' },
+  ]);
+  assert.deepEqual(await migrado.consultar('SELECT concluidos, lancado_em, valor_base::float8 AS v FROM ordem_itens ORDER BY id'), [
+    { concluidos: 4, lancado_em: '2026-01-05', v: 100000000000 },
+    { concluidos: 2, lancado_em: '2026-01-06', v: 700 },
+  ]);
+  assert.deepEqual((await migrado.consultar('SELECT status FROM ordens ORDER BY id')).map((o) => o.status), ['em_andamento', 'concluida']);
+  await migrado.fechar();
+  fs.rmSync(pasta, { recursive: true, force: true });
+});

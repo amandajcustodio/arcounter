@@ -1,0 +1,73 @@
+<div class="cabecalho"><h1>Dashboard</h1></div>
+
+<div class="filtros periodo">
+  <div class="abas" role="group" aria-label="Período">
+    @for (p of periodos; track p.valor) {
+      <button type="button" [attr.aria-pressed]="periodo() === p.valor" (click)="escolher(p.valor)">{{ p.rotulo }}</button>
+    }
+  </div>
+  @if (periodo() === 'personalizado') {
+    <input #de type="date" aria-label="Data inicial" [max]="fim()" [value]="inicio()" (change)="trocarDatas(de.value, fim())" />
+    <input #ate type="date" aria-label="Data final" [min]="inicio()" [value]="fim()" (change)="trocarDatas(inicio(), ate.value)" />
+    @if (inicio() > fim()) { <p class="apagado">A data final precisa ser igual ou posterior à inicial.</p> }
+  }
+</div>
+
+@if (dados(); as d) {
+  <div class="painel" [class.atualizando]="carregando()">
+    <dl class="numeros principais">
+      <div class="cartao"><dt>Itens lançados</dt><dd>{{ d.lancados.quantidade | number }}</dd></div>
+      <div class="cartao"><dt>Valor dos itens lançados</dt><dd>{{ d.lancados.valor | reais }}</dd></div>
+    </dl>
+
+    <section class="cartao">
+      <div class="titulo-grafico">
+        <h2>Lançamentos</h2>
+        <app-seletor rotulo="Agrupar" [opcoes]="agrupamentos()" [valor]="agrupamento()" (mudou)="agrupamento.set($event)" />
+      </div>
+      <div class="graficos">
+        <app-colunas titulo="Quantidade de itens lançados" medida="quantidade" [pontos]="pontos()" [formato]="itens" [formatoEixo]="numero" />
+        <app-colunas titulo="Valor dos itens lançados" medida="valor" [unidade]="100" [pontos]="pontos()" [formato]="reais" [formatoEixo]="reaisCurto" />
+      </div>
+      <details>
+        <summary>Ver em tabela</summary>
+        <table class="tabela">
+          <thead><tr><th>Período</th><th>Itens lançados</th><th>Valor</th></tr></thead>
+          <tbody>
+            @for (p of pontos(); track p.inicio) {
+              <tr><th scope="row">{{ p.rotulo }}</th><td>{{ p.quantidade | number }}</td><td>{{ p.valor | reais }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </details>
+    </section>
+
+    <h2>Ordens criadas no período</h2>
+    <div class="duas">
+      <section class="cartao">
+        <h3>Ordens por status <span class="apagado">{{ d.ordens.total | number }} no total</span></h3>
+        <ul class="barras">
+          @for (s of status(); track s.id) {
+            <li><span>{{ s.nome }}</span><div><i [style.width.%]="s.largura"></i></div><strong>{{ s.total | number }}</strong></li>
+          }
+        </ul>
+      </section>
+      <section class="cartao">
+        <h3>Progresso geral</h3>
+        <p class="medida"><span>Itens concluídos</span><strong>{{ progresso().itens }}%</strong></p>
+        <progress [value]="d.ordens.itensConcluidos" [max]="progresso().total || 1" aria-label="Itens concluídos"></progress>
+        <p class="apagado">{{ d.ordens.itensConcluidos | number }} concluídos, {{ d.ordens.itensPendentes | number }} pendentes</p>
+        <p class="medida"><span>Valor atingido</span><strong>{{ progresso().valor }}%</strong></p>
+        <progress [value]="d.ordens.valorAtingido" [max]="d.ordens.valorValidas || 1" aria-label="Valor atingido"></progress>
+        <p class="apagado">{{ d.ordens.valorAtingido | reais }} de {{ d.ordens.valorValidas | reais }}, sem contar ordens canceladas</p>
+      </section>
+    </div>
+    <dl class="numeros">
+      <div class="cartao"><dt>Valor total das ordens</dt><dd>{{ d.ordens.valorTotal | reais }}</dd></div>
+      <div class="cartao"><dt>Valor já atingido</dt><dd>{{ d.ordens.valorAtingido | reais }}</dd></div>
+      <div class="cartao"><dt>Restante das ordens em andamento</dt><dd>{{ d.ordens.valorRestanteAndamento | reais }}</dd></div>
+      <div class="cartao"><dt>Itens concluídos</dt><dd>{{ d.ordens.itensConcluidos | number }}</dd></div>
+      <div class="cartao"><dt>Itens pendentes</dt><dd>{{ d.ordens.itensPendentes | number }}</dd></div>
+    </dl>
+  </div>
+}

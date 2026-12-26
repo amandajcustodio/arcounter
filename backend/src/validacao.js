@@ -14,6 +14,27 @@ function texto(valor, campo) {
   return limpo;
 }
 
+/** Texto que pode ficar vazio. */
+function textoLivre(valor, campo, maximo = 2000) {
+  const limpo = typeof valor === 'string' ? valor.replaceAll('\0', '').trim() : '';
+  if (limpo.length > maximo) throw new ErroHttp(400, `Use no máximo ${maximo} caracteres para ${campo}.`);
+  return limpo;
+}
+
+/** Listas chegam prontas em JSON ou como texto, quando o formulário leva uma foto junto. */
+function lista(valor, campo, maximo = 100) {
+  let resultado = valor;
+  if (typeof valor === 'string') {
+    try {
+      resultado = JSON.parse(valor);
+    } catch {
+      resultado = null;
+    }
+  }
+  if (!Array.isArray(resultado) || resultado.length > maximo) throw new ErroHttp(400, `Confira ${campo}.`);
+  return resultado;
+}
+
 function inteiro(valor, campo, minimo) {
   // Formulários multipart enviam números como texto.
   const numero = typeof valor === 'string' && valor.trim() !== '' ? Number(valor) : valor;
@@ -21,6 +42,14 @@ function inteiro(valor, campo, minimo) {
     throw new ErroHttp(400, `Informe ${campo}: um número inteiro a partir de ${minimo}.`);
   }
   if (numero > MAXIMO) throw new ErroHttp(400, `Número grande demais para ${campo}.`);
+  return numero;
+}
+
+/** Valores em dinheiro trafegam e são guardados em centavos, sempre inteiros. */
+function centavos(valor, campo) {
+  const numero = typeof valor === 'string' && valor.trim() !== '' ? Number(valor) : valor;
+  if (!Number.isInteger(numero) || numero < 0) throw new ErroHttp(400, `Informe ${campo} com um valor em reais válido.`);
+  if (numero > MAXIMO) throw new ErroHttp(400, `Valor alto demais para ${campo}.`);
   return numero;
 }
 
@@ -46,4 +75,4 @@ function momento(valor, campo) {
   return data.toISOString();
 }
 
-module.exports = { ErroHttp, texto, inteiro, idDaRota, dia, momento };
+module.exports = { ErroHttp, texto, inteiro, centavos, idDaRota, dia, momento, textoLivre, lista };

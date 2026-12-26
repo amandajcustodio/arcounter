@@ -2,14 +2,18 @@ const express = require('express');
 const multer = require('multer');
 const { rotasItens } = require('./itens');
 const { rotasOrdens } = require('./ordens');
+const { rotasCatalogo } = require('./catalogo');
+const { rotasPainel } = require('./painel');
 const { ErroHttp } = require('./validacao');
 
 /** Monta a API. "servirArquivos" recebe o app para incluir fotos e site no uso local. */
-function criarApp({ db, fotos, servirArquivos }) {
+function criarApp({ db, fotos, servirArquivos, catalogo }) {
   const app = express();
 
   app.use(express.json());
   app.use('/api/itens', rotasItens(db, fotos));
+  app.use('/api/catalogo', rotasCatalogo(db, catalogo));
+  app.use('/api/painel', rotasPainel(db));
   app.use('/api', rotasOrdens(db));
   app.use('/api', () => {
     throw new ErroHttp(404, 'Endereço não encontrado.');

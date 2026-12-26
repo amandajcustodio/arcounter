@@ -18,6 +18,23 @@ Depois, acesse http://localhost:3000.
 | --- | --- |
 | `npm run dev` | Desenvolvimento, com atualização automática em http://localhost:4200 |
 | `npm test` | Testes da API |
+| `npm run catalogo --prefix backend` | Atualiza a cópia do catálogo de ARC Raiders que acompanha o sistema |
+
+## Dados de ARC Raiders
+
+A Embark não oferece uma API pública. O catálogo cruza três bases da comunidade:
+
+| Fonte | O que vem dela |
+| --- | --- |
+| [MetaForge](https://metaforge.app/arc-raiders) | Lista de itens e imagens. Exige crédito visível, que está no rodapé do site |
+| [ArcTracker](https://arctracker.io) | Receitas, custos de cada nível, attachments compatíveis e nomes em português |
+| [ARC Raiders Wiki](https://arcraiders.wiki) | Upgrades (materiais, pré-requisitos e conflitos), encaixes e moedas |
+
+- No primeiro uso, o cadastro é preenchido com a cópia em `backend/src/catalogo/arc-raiders.json`.
+- O botão "Sincronizar com ARC Raiders", na tela de itens, busca os dados atuais. Ele não troca os campos
+  que você editou nem traz de volta um item que você excluiu.
+- O que faltar ou divergir nas fontes aparece como aviso na tela de itens, sem ser completado com um palpite.
+- O jogo não tem valores em reais: os itens entram sem valor, e o preço em moedas aparece só nos detalhes.
 
 ## Onde ficam os dados
 
@@ -42,4 +59,13 @@ As tabelas são criadas sozinhas no primeiro acesso. Os dados online são separa
 - A quantidade entregue é a soma do histórico; editar ou excluir uma entrega recalcula o que falta.
 - Não dá para entregar mais do que falta, nem reduzir a quantidade pedida abaixo do que já foi entregue.
 - Um item que está em alguma ordem não pode ser excluído do cadastro.
-- Os valores das ordens usam o valor de venda atual do item.
+- Os valores ficam gravados na ordem quando o item é adicionado. Mudar o cadastro não altera ordens existentes;
+  ao editar o item na ordem, dá para trazer os valores atuais.
+- O valor de uma arma é o dela mais o dos attachments e upgrades escolhidos.
+- Os materiais de uma arma incluem os dos níveis anteriores. Itens feitos em lote, como munição, contam lotes inteiros.
+- O que foi entregue conta como concluído. O contrário não: dá para concluir antes de entregar.
+- O status avança sozinho com a fabricação, menos quando a ordem está Pausada, Cancelada ou foi concluída à mão.
+- Ordens Concluídas e Canceladas guardam os nomes e as receitas de quando foram encerradas.
+- No dashboard, itens lançados são os adicionados às ordens no período, inclusive nas canceladas.
+  Os pendentes, concluídos e o valor atingido não contam ordens canceladas.
+- No banco e na API, todo valor em dinheiro é um número inteiro de centavos.

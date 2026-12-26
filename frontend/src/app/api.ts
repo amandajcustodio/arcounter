@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Item, NovaLinha, Ordem } from './modelos';
+import { Catalogo, Item, NovaLinha, Ordem, Painel, Parte, Status } from './modelos';
 
 type Datas = Pick<Ordem, 'dataCriacao' | 'dataPrevista'>;
 
@@ -14,16 +14,29 @@ export class Api {
   editarItem = (id: number, dados: FormData) => this.put<Item>(`/itens/${id}`, dados);
   excluirItem = (id: number) => this.delete<void>(`/itens/${id}`);
 
+  materiaisDoItem = (id: number) => this.get<Parte[]>(`/itens/${id}/materiais`);
+
+  catalogo = () => this.get<Catalogo>('/catalogo');
+  sincronizar = () =>
+    this.post<{ novos: number; total: number; catalogo: Catalogo }>('/catalogo/sincronizar', {});
+  editarUpgrade = (arma: string, upgrade: string, valor: number) =>
+    this.put<Catalogo>('/catalogo/upgrades', { arma, upgrade, valor });
+
+  painel = (inicio: string, fim: string) => this.get<Painel>(`/painel?inicio=${inicio}&fim=${fim}`);
+
   listarOrdens = () => this.get<Ordem[]>('/ordens');
   buscarOrdem = (id: number | string) => this.get<Ordem>(`/ordens/${id}`);
   criarOrdem = (dados: Datas & { itens: NovaLinha[] }) => this.post<Ordem>('/ordens', dados);
   editarOrdem = (id: number, datas: Datas) => this.put<Ordem>(`/ordens/${id}`, datas);
+  mudarStatus = (id: number, status: Status) => this.put<Ordem>(`/ordens/${id}/status`, { status });
   excluirOrdem = (id: number) => this.delete<void>(`/ordens/${id}`);
 
   adicionarLinha = (ordemId: number, linha: NovaLinha) =>
     this.post<Ordem>(`/ordens/${ordemId}/itens`, linha);
-  editarLinha = (id: number, quantidade: number) =>
-    this.put<Ordem>(`/ordem-itens/${id}`, { quantidade });
+  editarLinha = (id: number, dados: Partial<NovaLinha> & { atualizarValores?: true }) =>
+    this.put<Ordem>(`/ordem-itens/${id}`, dados);
+  concluir = (id: number, concluidos: number) =>
+    this.put<Ordem>(`/ordem-itens/${id}/concluidos`, { concluidos });
   excluirLinha = (id: number) => this.delete<Ordem>(`/ordem-itens/${id}`);
 
   entregar = (linhaId: number, quantidade: number) =>

@@ -1,4 +1,4 @@
-const { test, beforeEach, afterEach } = require('node:test');
+const { test, before, after, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -8,15 +8,19 @@ const { criarApp } = require('../src/app');
 const { abrirLocal, abrirPostgres } = require('../src/db');
 const { fotosNaPasta } = require('../src/fotos');
 
-// Com TESTE_DATABASE_URL, roda em um Postgres de verdade. As tabelas são esvaziadas a cada teste!
+// Com TESTE_DATABASE_URL, este arquivo roda em um Postgres de verdade. As tabelas são esvaziadas a cada teste!
 const URL_TESTE = process.env.TESTE_DATABASE_URL;
 
 let pasta, db, servidor, base;
 
+before(async () => {
+  db = URL_TESTE ? await abrirPostgres(URL_TESTE) : await abrirLocal();
+});
+after(() => db.fechar());
+
 beforeEach(async () => {
   pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'arcounter-'));
-  db = URL_TESTE ? await abrirPostgres(URL_TESTE) : await abrirLocal();
-  if (URL_TESTE) await db.consultar('TRUNCATE itens, ordens, ordem_itens, entregas');
+  await db.consultar('TRUNCATE itens, ordens, ordem_itens, entregas, catalogo, itens_importados, valores_upgrades');
   const app = criarApp({
     db,
     fotos: fotosNaPasta(pasta),
@@ -30,7 +34,6 @@ beforeEach(async () => {
 afterEach(async () => {
   servidor.closeAllConnections();
   await new Promise((ok) => servidor.close(ok));
-  await db.fechar();
   fs.rmSync(pasta, { recursive: true, force: true });
 });
 
@@ -52,7 +55,7 @@ function formItem(campos, foto, tipo = 'image/png') {
 }
 
 const criarItem = async (nome = 'Ferro') =>
-  (await api('POST', '/itens', formItem({ nome, categoria: 'Arma', valorVenda: 500 }))).corpo;
+  (await api('POST', '/itens', formItem({ nome, categoria: 'Armas', nivel: 1, valorVenda: 500 }))).corpo;
 
 const DATAS = { dataCriacao: '2026-01-05', dataPrevista: '2026-01-11' };
 
@@ -63,7 +66,7 @@ const criarOrdem = async (quantidade = 10) => {
 };
 
 test('CRUD de itens, incluindo troca e remoção da foto', async () => {
-  const dados = { nome: 'Ferro', categoria: 'Arma', valorVenda: 500 };
+  const dados = { nome: 'Ferro', categoria: 'Armas', nivel: 1, valorVenda: 500 };
   const criado = await api('POST', '/itens', formItem(dados, 'a'));
   assert.equal(criado.status, 201);
   assert.equal((await fetch(base + criado.corpo.foto)).status, 200);
@@ -86,7 +89,7 @@ test('CRUD de itens, incluindo troca e remoção da foto', async () => {
 });
 
 test('recusa item inválido e arquivo que não é imagem', async () => {
-  const ok = { nome: 'X', categoria: 'Arma', valorVenda: 1 };
+  const ok = { nome: 'X', categoria: 'Armas', nivel: 1, valorVenda: 1 };
   for (const ruim of [{ nome: ' ' }, { categoria: '' }, { valorVenda: '' }, { valorVenda: -1 }, { valorVenda: 1.5 }]) {
     assert.equal((await api('POST', '/itens', formItem({ ...ok, ...ruim }))).status, 400, JSON.stringify(ruim));
   }
@@ -138,7 +141,9 @@ test('ordem: edita datas, adiciona, altera e remove itens, e exclui', async () =
   assert.equal((await api('PUT', rota, { ...DATAS, dataPrevista: '2026-02-30' })).status, 400);
 
   assert.equal((await api('POST', `${rota}/itens`, { itemId: outro.id, quantidade: 5 })).corpo.itens.length, 2);
-  assert.equal((await api('POST', `${rota}/itens`, { itemId: item.id, quantidade: 5 })).status, 409);
+  const repetido = await api('POST', `${rota}/itens`, { itemId: item.id, quantidade: 5 });
+  assert.equal(repetido.corpo.itens.length, 3);
+  await api('DELETE', `/ordem-itens/${repetido.corpo.itens[2].id}`);
 
   await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 4 });
   assert.equal((await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 3 })).status, 400);

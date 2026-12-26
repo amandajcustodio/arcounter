@@ -1,10 +1,98 @@
+export type Categoria = 'Moeda' | 'Itens' | 'Armas';
+export const CATEGORIAS: Categoria[] = ['Moeda', 'Itens', 'Armas'];
+export const AMPLIFICADA = 5;
+export const ATTACHMENT = 'Attachment';
+
+/** Posição da imagem no quadrado, em porcentagem do lado. */
+export interface Enquadramento {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+export interface MaterialReceita {
+  itemId: number | null;
+  nome: string;
+  quantidade: number;
+}
+
+/** Todos os valores em dinheiro são inteiros, em centavos. */
 export interface Item {
   id: number;
   nome: string;
-  categoria: string;
+  nomePt: string | null;
+  categoria: Categoria;
+  subcategoria: string | null;
+  descricao: string;
+  raridade: string | null;
   valorVenda: number;
-  /** Endereço da foto. */
+  /** Preço em moedas dentro do jogo; não é dinheiro. */
+  valorJogo: number | null;
   foto: string | null;
+  /** A foto foi enviada pelo usuário, no lugar da imagem do jogo. */
+  fotoPropria: boolean;
+  enquadramento: Enquadramento | null;
+  composicao: MaterialReceita[];
+  rendimento: number;
+  arma: string | null;
+  nivel: number | null;
+  attachments: number[];
+  upgrades: string[];
+  slot: string | null;
+  armas: string[] | null;
+  jogoId: string | null;
+}
+
+export interface Upgrade {
+  id: string;
+  nome: string;
+  descricao: string;
+  efeitos: string[];
+  pesquisa: string | null;
+  materiais: MaterialReceita[];
+  requer: string[];
+  conflita: string[];
+  /** Encaixes que o upgrade impede de usar. */
+  bloqueia: string[];
+  valor: number;
+}
+
+export interface Arma {
+  id: string;
+  nome: string;
+  tipo: string;
+  niveis: number[];
+  nivelUnico: boolean;
+  slots: string[];
+  upgrades: Upgrade[];
+}
+
+export interface Catalogo {
+  fontes: { nome: string; url: string }[];
+  avisos: string[];
+  armas: Arma[];
+  sincronizadoEm: string | null;
+}
+
+export interface Material {
+  itemId: number | null;
+  nome: string;
+  foto: string | null;
+  enquadramento: Enquadramento | null;
+}
+
+/** O item, um attachment ou um upgrade, com o que cada fabricação gasta. */
+export interface Parte {
+  tipo: 'item' | 'attachment' | 'upgrade';
+  nome: string;
+  rendimento: number;
+  materiais: (Material & { quantidade: number })[];
+}
+
+export interface MaterialDaOrdem extends Material {
+  total: number;
+  abatido: number;
+  restante: number;
 }
 
 export interface Entrega {
@@ -19,14 +107,41 @@ export interface LinhaOrdem {
   id: number;
   itemId: number;
   nome: string;
-  categoria: string;
+  categoria: Categoria;
+  subcategoria: string | null;
+  arma: string | null;
+  nivel: number | null;
   foto: string | null;
-  valorVenda: number;
+  enquadramento: Enquadramento | null;
+  attachments: { itemId: number; nome: string; slot: string; valor: number }[];
+  upgrades: { id: string; nome: string; valor: number }[];
+  observacao: string;
+  /** Valor do item quando entrou na ordem, sem attachments e upgrades. */
+  valorBase: number;
+  valorCadastro: number;
+  valorUnitario: number;
+  valorTotal: number;
+  valorConcluido: number;
   quantidade: number;
+  concluidos: number;
   entregue: number;
   restante: number;
+  lancadoEm: string;
   entregas: Entrega[];
+  /** Só vêm quando a ordem é aberta, não na lista. */
+  partes?: Parte[];
+  materiais?: MaterialDaOrdem[];
 }
+
+export type Status = 'pendente' | 'em_andamento' | 'pausada' | 'concluida' | 'cancelada';
+export const STATUS: Status[] = ['pendente', 'em_andamento', 'pausada', 'concluida', 'cancelada'];
+export const ROTULO_STATUS: Record<Status, string> = {
+  pendente: 'Pendente',
+  em_andamento: 'Em andamento',
+  pausada: 'Pausada',
+  concluida: 'Concluída',
+  cancelada: 'Cancelada',
+};
 
 export interface Ordem {
   id: number;
@@ -34,43 +149,83 @@ export interface Ordem {
   dataCriacao: string;
   /** AAAA-MM-DD */
   dataPrevista: string;
+  status: Status;
+  statusManual: boolean;
   itens: LinhaOrdem[];
+  materiais?: MaterialDaOrdem[];
 }
 
 export interface NovaLinha {
   itemId: number;
   quantidade: number;
+  attachments: number[];
+  upgrades: string[];
+  observacao: string;
+  /** Sem ele, o servidor usa o valor do cadastro no momento. */
+  valorBase?: number;
+}
+
+export interface Painel {
+  lancados: { quantidade: number; valor: number; serie: { dia: string; quantidade: number; valor: number }[] };
+  ordens: {
+    total: number;
+    porStatus: Record<Status, number>;
+    valorTotal: number;
+    valorValidas: number;
+    valorAtingido: number;
+    valorRestanteAndamento: number;
+    itensConcluidos: number;
+    itensPendentes: number;
+  };
 }
 
 export interface ResumoOrdem {
-  meta: number;
+  total: number;
+  concluidos: number;
   entregue: number;
   percentual: number;
-  valorMeta: number;
-  valorEntregue: number;
-  situacao: 'concluida' | 'atrasada' | 'andamento';
+  valorTotal: number;
+  valorConcluido: number;
+  percentualValor: number;
+  atrasada: boolean;
 }
 
-export const ROTULO_SITUACAO = {
-  concluida: 'Concluída',
-  atrasada: 'Atrasada',
-  andamento: 'Em andamento',
-} as const;
+/** Arredonda para baixo, para 100% só aparecer quando acabou mesmo. */
+export const porcento = (parte: number, todo: number) => (todo ? Math.floor((parte / todo) * 100) : 0);
 
 export function resumir(ordem: Ordem): ResumoOrdem {
   const somar = (fn: (l: LinhaOrdem) => number) => ordem.itens.reduce((s, l) => s + fn(l), 0);
-  const meta = somar((l) => l.quantidade);
-  const entregue = somar((l) => l.entregue);
-  const concluida = meta > 0 && entregue === meta;
+  const total = somar((l) => l.quantidade);
+  const concluidos = somar((l) => l.concluidos);
+  const valorTotal = somar((l) => l.valorTotal);
+  const valorConcluido = somar((l) => l.valorConcluido);
   return {
-    meta,
-    entregue,
-    percentual: meta ? Math.floor((entregue / meta) * 100) : 0,
-    valorMeta: somar((l) => l.quantidade * l.valorVenda),
-    valorEntregue: somar((l) => l.entregue * l.valorVenda),
-    situacao: concluida ? 'concluida' : ordem.dataPrevista < diaLocal() ? 'atrasada' : 'andamento',
+    total,
+    concluidos,
+    entregue: somar((l) => l.entregue),
+    percentual: porcento(concluidos, total),
+    valorTotal,
+    valorConcluido,
+    percentualValor: porcento(valorConcluido, valorTotal),
+    atrasada: !['concluida', 'cancelada'].includes(ordem.status) && ordem.dataPrevista < diaLocal(),
   };
 }
+
+export const ROTULO_SLOT: Record<string, string> = {
+  Muzzle: 'Boca',
+  'Shotgun-Muzzle': 'Boca de escopeta',
+  Underbarrel: 'Acoplamento inferior',
+  'Light-Mag': 'Carregador leve',
+  'Medium-Mag': 'Carregador médio',
+  'Shotgun-Mag': 'Carregador de escopeta',
+  Stock: 'Coronha',
+};
+
+export const rotuloNivel = (nivel: number) => (nivel === AMPLIFICADA ? 'Amplificada' : `Nível ${nivel}`);
+
+/** Sem acentos e em minúsculas, para as buscas. */
+export const normalizar = (texto: string) =>
+  texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Dia no fuso do computador (AAAA-MM-DD), com deslocamento opcional em dias. */
 export function diaLocal(somarDias = 0): string {
