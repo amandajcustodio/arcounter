@@ -32,7 +32,7 @@ let contador = 0;
       <span class="seta" aria-hidden="true"></span>
     </button>
 
-    <div #painel popover="auto" class="painel" (toggle)="aoAlternar($event)">
+    <div #painel popover="auto" class="painel" [class.grande]="grande()" (toggle)="aoAlternar($event)">
       @if (aberto()) {
         @if (temBusca()) {
           <input #campo type="search" autocomplete="off" [placeholder]="permiteNovo() ? 'Buscar ou digitar uma nova' : 'Buscar'"
@@ -85,6 +85,9 @@ let contador = 0;
     li { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.6rem; border-radius: 4px; cursor: pointer; }
     li app-foto-item { width: 2.25rem; }
     li .texto { white-space: normal; }
+    .grande ul { max-height: min(26rem, 60dvh); }
+    .grande li { gap: 0.9rem; font-size: 1.15rem; font-weight: 600; }
+    .grande li app-foto-item { flex: none; width: 4rem; }
     li.ativa { background: var(--realce); }
     li[aria-selected='true'] { box-shadow: inset 3px 0 var(--amarelo); }
     li.grupo { padding-block: 0.6rem 0.2rem; color: var(--apagado); font-size: 0.9rem; cursor: default; }
@@ -98,6 +101,8 @@ export class Seletor<T extends string | number = string | number> {
   readonly rotulo = input('');
   readonly idCampo = input('');
   readonly desativado = input(false);
+  /** Imagem e nome maiores, para escolher pela foto. */
+  readonly grande = input(false);
   /** Aceita um texto que não está na lista. */
   readonly permiteNovo = input(false);
   readonly mudou = output<T>();

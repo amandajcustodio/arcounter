@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { ReaisPipe, reais } from '../comum/reais';
+import { ReaisPipe } from '../comum/reais';
 import { Opcao, Seletor } from '../comum/seletor';
 import { AMPLIFICADA, Arma, Item, ROTULO_SLOT, Upgrade } from '../modelos';
 
@@ -20,7 +20,7 @@ export interface Configuracao {
           @for (e of encaixes(); track e.slot) {
             <div>
               <span class="rotulo">{{ e.nome }}</span>
-              <app-seletor [rotulo]="e.nome" [opcoes]="e.opcoes" [valor]="e.escolhido" [desativado]="!!e.bloqueio"
+              <app-seletor [grande]="true" [rotulo]="e.nome" [opcoes]="e.opcoes" [valor]="e.escolhido" [desativado]="!!e.bloqueio"
                 (mudou)="trocar(e.escolhido, $event)" />
               @if (e.bloqueio) { <p class="apagado">Bloqueado por {{ e.bloqueio }}.</p> }
             </div>
@@ -84,7 +84,6 @@ export class ConfigArma {
         ...itens.map((i) => ({
           valor: i.id,
           rotulo: i.nome,
-          detalhe: [i.descricao, i.valorVenda ? `+ ${reais(i.valorVenda)}` : ''].filter(Boolean).join(' · '),
           busca: i.nomeEn ?? '',
           foto: i.foto,
           enquadramento: i.enquadramento,
