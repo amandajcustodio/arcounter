@@ -12,6 +12,8 @@ export class Api {
   listarItens = () => this.get<Item[]>('/itens');
   criarItem = (dados: FormData) => this.post<Item>('/itens', dados);
   editarItem = (id: number, dados: FormData) => this.put<Item>(`/itens/${id}`, dados);
+  /** Só o preço; o resto do cadastro fica como está. */
+  editarPreco = (id: number, valorVenda: number) => this.put<Item>(`/itens/${id}`, { valorVenda });
   excluirItem = (id: number) => this.delete<void>(`/itens/${id}`);
 
   materiaisDoItem = (id: number) => this.get<Parte[]>(`/itens/${id}/materiais`);

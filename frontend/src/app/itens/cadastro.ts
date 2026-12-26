@@ -27,6 +27,18 @@ export class Cadastro {
     );
   }
 
+  async definirPreco(item: Item, valor: number): Promise<boolean> {
+    const resposta = await this.avisos.tentar(this.api.editarPreco(item.id, valor));
+    if (resposta) this.guardar(resposta.valor);
+    return !!resposta;
+  }
+
+  async definirPrecoUpgrade(arma: string, upgrade: string, valor: number): Promise<boolean> {
+    const resposta = await this.avisos.tentar(this.api.editarUpgrade(arma, upgrade, valor));
+    if (resposta) this.catalogo.set(resposta.valor);
+    return !!resposta;
+  }
+
   /** Pede confirmação, exclui e tira da lista. */
   async excluir(item: Item) {
     if (!(await this.avisos.confirmar(`Excluir ${item.nome}?`, 'O item sai do cadastro de vez.'))) return;

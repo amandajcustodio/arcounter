@@ -1,5 +1,6 @@
 const express = require('express');
 const { ErroHttp, centavos, texto } = require('../validacao');
+const { VERSAO_TRADUCAO, traduzirCatalogo, traduzirGravados } = require('./traduzir');
 
 const CATEGORIAS = ['Moeda', 'Itens', 'Armas'];
 const NIVEL_AMPLIFICADA = 5;
@@ -15,9 +16,11 @@ async function lerCatalogo(consultar) {
  * Leva o catálogo para o cadastro: inclui o que é novo e atualiza o que já existe,
  * sem tocar nos campos que o usuário editou nem trazer de volta o que ele excluiu.
  */
-async function importarCatalogo(db, { itens, ...regras }) {
+async function importarCatalogo(db, original) {
+  const { itens, ...regras } = traduzirCatalogo(original);
   return db.transacao(async (consultar) => {
     await consultar('LOCK TABLE itens_importados IN EXCLUSIVE MODE');
+    const { traducao } = await lerCatalogo(consultar);
     const importados = new Set((await consultar('SELECT jogo_id FROM itens_importados')).map((i) => i.jogo_id));
     const novos = itens.filter((i) => !importados.has(i.jogoId));
 
@@ -25,7 +28,7 @@ async function importarCatalogo(db, { itens, ...regras }) {
     const manuais = await consultar('SELECT id, lower(nome) AS nome FROM itens WHERE jogo_id IS NULL ORDER BY id');
     const porNome = new Map(manuais.map((m) => [m.nome, m.id]).reverse());
     for (const novo of novos) {
-      const nome = [novo.nome, novo.nomePt].find((n) => n && porNome.has(n.toLowerCase()))?.toLowerCase();
+      const nome = [novo.nome, novo.nomeEn].find((n) => n && porNome.has(n.toLowerCase()))?.toLowerCase();
       if (!nome) continue;
       await consultar(
         `UPDATE itens SET jogo_id = $1, campos_editados = campos_editados || '["nome","categoria","subcategoria","descricao"]'::jsonb WHERE id = $2`,
@@ -34,12 +37,12 @@ async function importarCatalogo(db, { itens, ...regras }) {
       porNome.delete(nome);
     }
 
-    const COLUNAS = `"jogoId" text, nome text, "nomePt" text, categoria text, subcategoria text, raridade text,
+    const COLUNAS = `"jogoId" text, nome text, "nomeEn" text, categoria text, subcategoria text, raridade text,
       descricao text, "valorJogo" int, imagem text, rendimento int, arma text, nivel int, slot text, armas jsonb`;
     const manter = (campo, coluna, novo) =>
       `${coluna} = CASE WHEN i.campos_editados @> '["${campo}"]' THEN i.${coluna} ELSE c.${novo ?? coluna} END`;
     await consultar(
-      `UPDATE itens i SET nome_pt = c."nomePt", raridade = c.raridade, valor_jogo = c."valorJogo", imagem_jogo = c.imagem,
+      `UPDATE itens i SET nome_en = c."nomeEn", raridade = c.raridade, valor_jogo = c."valorJogo", imagem_jogo = c.imagem,
          ${manter('nome', 'nome')}, ${manter('categoria', 'categoria')}, ${manter('subcategoria', 'subcategoria')},
          ${manter('descricao', 'descricao')}, ${manter('rendimento', 'rendimento')}, ${manter('arma', 'arma')},
          ${manter('nivel', 'nivel')}, ${manter('slot', 'slot')}, ${manter('armas', 'armas')}
@@ -48,9 +51,9 @@ async function importarCatalogo(db, { itens, ...regras }) {
     );
     // O valor em reais não existe no jogo: fica zerado até o usuário definir.
     await consultar(
-      `INSERT INTO itens (jogo_id, nome, nome_pt, categoria, subcategoria, raridade, descricao, valor_jogo, imagem_jogo,
+      `INSERT INTO itens (jogo_id, nome, nome_en, categoria, subcategoria, raridade, descricao, valor_jogo, imagem_jogo,
                           rendimento, arma, nivel, slot, armas, valor_venda)
-       SELECT c."jogoId", c.nome, c."nomePt", c.categoria, c.subcategoria, c.raridade, c.descricao, c."valorJogo", c.imagem,
+       SELECT c."jogoId", c.nome, c."nomeEn", c.categoria, c.subcategoria, c.raridade, c.descricao, c."valorJogo", c.imagem,
               c.rendimento, c.arma, c.nivel, c.slot, c.armas, 0
        FROM jsonb_to_recordset($1::jsonb) AS c(${COLUNAS}) ON CONFLICT (jogo_id) DO NOTHING`,
       [JSON.stringify(novos)],
@@ -72,6 +75,8 @@ async function importarCatalogo(db, { itens, ...regras }) {
       [JSON.stringify(itens.map((i) => ({ jogoId: i.jogoId, composicao: ligar(i.composicao) })))],
     );
 
+    if (traducao !== VERSAO_TRADUCAO) await traduzirGravados(consultar, { itens, ...regras }, original.itens);
+
     const dados = {
       ...regras,
       armas: regras.armas.map((a) => ({ ...a, upgrades: a.upgrades.map((u) => ({ ...u, materiais: ligar(u.materiais) })) })),
@@ -85,10 +90,10 @@ async function importarCatalogo(db, { itens, ...regras }) {
   });
 }
 
-/** No primeiro uso, preenche o cadastro com a cópia que acompanha o sistema. */
+/** No primeiro uso, ou quando a tradução muda, preenche o cadastro com a cópia que acompanha o sistema. */
 async function prepararCatalogo(db) {
-  const [existe] = await db.consultar('SELECT 1 FROM catalogo');
-  if (!existe) await importarCatalogo(db, require('./arc-raiders.json'));
+  const { traducao } = await lerCatalogo(db.consultar);
+  if (traducao !== VERSAO_TRADUCAO) await importarCatalogo(db, require('./arc-raiders.json'));
 }
 
 /** Catálogo com o valor em reais de cada upgrade. */
@@ -100,7 +105,7 @@ async function catalogoComValores(consultar) {
   const porUpgrade = new Map(valores.map((v) => [`${v.arma}/${v.upgrade}`, v.valor]));
   return {
     ...catalogo,
-    armas: catalogo.armas.map((a) => ({
+    armas: catalogo.armas.toSorted((a, b) => a.nome.localeCompare(b.nome)).map((a) => ({
       ...a,
       upgrades: a.upgrades.map((u) => ({ ...u, valor: porUpgrade.get(`${a.id}/${u.id}`) ?? 0 })),
     })),

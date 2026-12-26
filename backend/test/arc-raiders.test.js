@@ -36,7 +36,7 @@ async function api(metodo, rota, corpo) {
   return { status: res.status, corpo: res.status === 204 ? null : await res.json() };
 }
 const achar = (nome) => {
-  const item = itens.find((i) => i.nome === nome);
+  const item = itens.find((i) => (i.nomeEn ?? i.nome) === nome);
   assert.ok(item, nome);
   return item;
 };
@@ -61,6 +61,10 @@ test('catálogo: categorias, níveis, nomes, imagens e nada solto', () => {
     ['Il Toro 1', 'Il Toro 2', 'Il Toro 3', 'Il Toro 4', 'Il Toro Amplificada'],
   );
   assert.ok(achar('Coins').categoria === 'Moeda');
+  // Nome oficial, tradução própria e nível depois do nome.
+  assert.deepEqual(['Showstopper', 'Bucket (Backpack Attachment)', 'Hairpin 2'].map((n) => achar(n).nome), [
+    'Para-tudo', 'Balde (Acessório de Mochila)', 'Grampo de Cabelo 2',
+  ]);
   assert.deepEqual(itens.filter((i) => !i.foto), []);
   assert.deepEqual(itens.flatMap((i) => i.composicao).filter((m) => !m.itemId), []);
   assert.ok(itens.every((i) => i.valorVenda === 0), 'o valor em reais não é inventado');
@@ -85,7 +89,7 @@ test('upgrades: só na Amplificada, com pré-requisitos, conflitos e encaixes bl
   await recusa(por('Il Toro 4', ['slug-rounds']), /Somente armas Amplificadas/);
   await recusa(por('Il Toro Amplificada', ['drum-mag']), /não existe para/);
   await recusa(por('Il Toro Amplificada', ['slug-rounds', 'slug-rounds']), /repetido/);
-  await recusa(por('Rattler Amplificada', ['drum-mag']), /exige "More Reload"/);
+  await recusa(por('Rattler Amplificada', ['drum-mag']), /exige "Recarga Maior"/);
   await recusa(por('Kettle Amplificada', ['x-rounds', 'full-auto']), /não pode ser usado com/);
   await recusa(por('Kettle Amplificada', ['x-rounds'], ['Extended Light Mag I']), /impede usar/);
 });
@@ -121,12 +125,12 @@ test('materiais: soma os níveis anteriores, attachments e upgrades', async () =
   const total = Object.fromEntries(ordem.materiais.map((m) => [m.nome, m.total]));
   // Níveis 1 a 4: 5+3+4+4 Mechanical Components, 6+1 Simple, 1+1 Heavy; attachment: 2 Mechanical e 3 Duct Tape.
   assert.deepEqual(total, {
-    'Mechanical Components': 36,
-    'Simple Gun Parts': 14,
-    'Heavy Gun Parts': 4,
-    'Amplification Module MK. II': 2,
-    'Duct Tape': 6,
-    'Propellant Valve Assembly': 4,
+    [achar('Mechanical Components').nome]: 36,
+    [achar('Simple Gun Parts').nome]: 14,
+    [achar('Heavy Gun Parts').nome]: 4,
+    [achar('Amplification Module MK. II').nome]: 2,
+    [achar('Duct Tape').nome]: 6,
+    [achar('Propellant Valve Assembly').nome]: 4,
   });
 });
 
@@ -141,7 +145,7 @@ test('materiais restantes: 8, abate 3, restam 5; e munição é feita em lotes',
   assert.deepEqual([fios.total, fios.abatido, fios.restante], [8, 3, 5]);
 
   const municao = await novaOrdem([{ itemId: id('Light Ammo'), quantidade: 30 }]); // cada fabricação rende 25
-  assert.equal(municao.materiais.find((m) => m.nome === 'Metal Parts').total, 6);
+  assert.equal(municao.materiais.find((m) => m.nome === achar('Metal Parts').nome).total, 6);
 });
 
 test('valores: congelados na ordem, recalculados com quantidade e configuração', async () => {
@@ -201,7 +205,7 @@ test('ordem encerrada guarda o cadastro da época; reaberta, volta a acompanhar'
   await api('PUT', `/ordem-itens/${ordem.itens[0].id}/concluidos`, { concluidos: 1 });
   await api('PUT', `/itens/${item}`, { nome: 'Nome novo', composicao: [{ itemId: id('Oil'), quantidade: 9 }] });
   const fechada = (await api('GET', `/ordens/${ordem.id}`)).corpo;
-  assert.deepEqual([fechada.itens[0].nome, fechada.materiais[0].nome], ['Nome antigo', 'Wires']);
+  assert.deepEqual([fechada.itens[0].nome, fechada.materiais[0].nome], ['Nome antigo', achar('Wires').nome]);
   const reaberta = (await api('PUT', `/ordens/${ordem.id}/status`, { status: 'em_andamento' })).corpo;
   assert.deepEqual([reaberta.itens[0].nome, reaberta.materiais[0].total], ['Nome novo', 9]);
 });
@@ -241,6 +245,36 @@ test('fontes fora do ar: o cadastro continua como está', async () => {
   assert.equal((await api('POST', '/catalogo/sincronizar')).status, 502);
   console.error = erro;
   assert.equal((await api('GET', '/itens')).corpo.length, antes);
+});
+
+test('nomes em inglês já gravados são traduzidos, sem tocar em valores nem no que foi editado', async () => {
+  const ordem = await novaOrdem([
+    { itemId: id('Canto Amplificada'), quantidade: 2, upgrades: ['sprint-shooting'], attachments: [id('Compensator I')], valorBase: 450 },
+  ]);
+  const linha = ordem.itens[0].id;
+  await api('PUT', `/ordens/${ordem.id}/status`, { status: 'concluida' });
+  const certo = (await api('GET', `/ordens/${ordem.id}`)).corpo;
+  const meu = id('Oil');
+  await api('PUT', `/itens/${meu}`, { nome: 'Meu óleo' });
+
+  // Volta o banco ao que era antes da tradução.
+  await db.consultar(`UPDATE itens SET nome = nome_en WHERE jogo_id IS NOT NULL AND id <> $1`, [meu]);
+  await db.consultar(`UPDATE catalogo SET dados = dados - 'traducao'`);
+  const [gravada] = await db.consultar('SELECT attachments, upgrades, registro FROM ordem_itens WHERE id = $1', [linha]);
+  const ingles = JSON.stringify(gravada)
+    .replaceAll(achar('Compensator I').nome, 'Compensator I')
+    .replaceAll('Tiro em Corrida', 'Sprint Shooting')
+    .replaceAll(achar('Magnet').nome, 'Magnet');
+  assert.notEqual(ingles, JSON.stringify(gravada));
+  const { attachments, upgrades, registro } = JSON.parse(ingles);
+  await db.consultar('UPDATE ordem_itens SET attachments = $1, upgrades = $2, registro = $3 WHERE id = $4', [
+    ...[attachments, upgrades, registro].map((x) => JSON.stringify(x)), linha,
+  ]);
+
+  await prepararCatalogo(db);
+  assert.deepEqual((await api('GET', `/ordens/${ordem.id}`)).corpo, certo);
+  assert.equal((await api('GET', `/itens/${id('Showstopper')}`)).corpo.nome, 'Para-tudo');
+  assert.equal((await api('GET', `/itens/${meu}`)).corpo.nome, 'Meu óleo');
 });
 
 test('banco da primeira versão é migrado sem perder valores, entregas ou datas', async () => {

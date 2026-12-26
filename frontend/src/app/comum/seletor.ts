@@ -67,18 +67,18 @@ let contador = 0;
     :host { display: block; min-width: 0; }
     .gatilho {
       display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 2.6rem; padding: 0 0.75rem;
-      font: inherit; color: var(--texto); text-align: left; background: var(--fundo);
+      font: inherit; color: var(--texto); text-align: left; background: var(--campo);
       border: 1px solid var(--borda); border-radius: var(--raio); cursor: pointer;
     }
-    .gatilho:hover { border-color: var(--apagado); }
+    .gatilho:hover { border-color: var(--borda-forte); }
     .gatilho:disabled { opacity: 0.6; cursor: default; }
     .gatilho app-foto-item { width: 1.75rem; }
     .texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .vazio-texto { color: var(--apagado); }
     .seta { width: 0.5rem; height: 0.5rem; margin-top: -0.25rem; border: solid var(--apagado); border-width: 0 2px 2px 0; rotate: 45deg; }
     .painel {
-      position: fixed; margin: 0; padding: 0.5rem; color: var(--texto); background: var(--painel);
-      border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+      position: fixed; margin: 0; padding: 0.5rem; color: var(--texto); background: var(--painel-alto);
+      border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra);
     }
     .painel input { margin-bottom: 0.5rem; }
     ul { max-height: 18rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; outline: none; }

@@ -100,7 +100,7 @@ export class FormItem implements OnInit {
         valor: i.id,
         rotulo: i.nome,
         detalhe: i.subcategoria ?? i.categoria,
-        busca: i.nomePt ?? '',
+        busca: i.nomeEn ?? '',
         foto: i.foto,
         enquadramento: i.enquadramento,
       }));

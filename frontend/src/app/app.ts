@@ -1,18 +1,18 @@
 import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Avisos } from './avisos';
+import { Icone } from './comum/icone';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icone],
   template: `
     <header class="topo">
-      <a routerLink="/ordens" class="marca">ARCounter</a>
-      <nav>
-        <a routerLink="/painel" routerLinkActive="ativo">Dashboard</a>
-        <a routerLink="/ordens" routerLinkActive="ativo">Ordens de serviço</a>
-        <a routerLink="/itens" routerLinkActive="ativo">Itens</a>
-        <a routerLink="/attachments" routerLinkActive="ativo">Attachments</a>
+      <a routerLink="/painel" class="marca">ARCounter</a>
+      <nav aria-label="Principal">
+        <a routerLink="/painel" routerLinkActive="ativo"><app-icone nome="painel" />Dashboard</a>
+        <a routerLink="/ordens" routerLinkActive="ativo"><app-icone nome="ordens" />Ordens</a>
+        <a routerLink="/itens" routerLinkActive="ativo"><app-icone nome="catalogo" />Catálogo</a>
       </nav>
     </header>
     <main><router-outlet /></main>
@@ -22,7 +22,7 @@ import { Avisos } from './avisos';
       O jogo e as imagens são © Embark Studios AB, sem vínculo com este sistema.
     </footer>
 
-    <div class="aviso-area" role="status">
+    <div #area class="aviso-area" role="status" popover="manual">
       @if (avisos.mensagem(); as m) {
         <p class="aviso" [class.erro]="m.erro">{{ m.texto }}</p>
       }
@@ -32,7 +32,7 @@ import { Avisos } from './avisos';
       @if (avisos.pergunta(); as p) {
         <h2>{{ p.titulo }}</h2>
         <p>{{ p.detalhe }}</p>
-        <div class="acoes">
+        <div class="acoes fim">
           <button type="button" class="botao" (click)="p.responder(false)">Cancelar</button>
           <button type="button" class="botao perigo" (click)="p.responder(true)">{{ p.acao }}</button>
         </div>
@@ -43,8 +43,15 @@ import { Avisos } from './avisos';
 export class App {
   protected readonly avisos = inject(Avisos);
   private readonly dialogo = viewChild.required<ElementRef<HTMLDialogElement>>('dialogo');
+  private readonly area = viewChild.required<ElementRef<HTMLElement>>('area');
 
   constructor() {
+    effect(() => {
+      // Reabrir põe o aviso acima de qualquer janela aberta.
+      const area = this.area().nativeElement;
+      area.hidePopover();
+      if (this.avisos.mensagem()) area.showPopover();
+    });
     effect(() => {
       const elemento = this.dialogo().nativeElement;
       if (this.avisos.pergunta()) {

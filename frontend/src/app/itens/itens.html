@@ -1,50 +1,80 @@
 <div class="cabecalho">
-  <h1>Itens</h1>
+  <div>
+    <h1>Catálogo</h1>
+    <p class="apagado">
+      Defina aqui os preços que as ordens vão usar.
+      @if (cadastro.catalogo()?.sincronizadoEm; as quando) { Dados do jogo de {{ quando | date: 'dd/MM/yyyy' }}. }
+    </p>
+  </div>
   <div class="acoes">
     <button type="button" class="botao" [disabled]="sincronizando()" (click)="sincronizar()">
-      {{ sincronizando() ? 'Sincronizando…' : 'Sincronizar com ARC Raiders' }}
+      <app-icone nome="sincronizar" />{{ sincronizando() ? 'Buscando…' : 'Buscar novidades' }}
     </button>
-    <button type="button" class="botao primario" [disabled]="!cadastro.catalogo()" (click)="formulario.set({ item: null })">Cadastrar item</button>
+    <button type="button" class="botao primario" [disabled]="!cadastro.catalogo()" (click)="formulario.set({ item: null })">
+      <app-icone nome="adicionar" />{{ atual() === 'attachments' && !nosUpgrades() ? 'Cadastrar attachment' : 'Cadastrar item' }}
+    </button>
   </div>
 </div>
 
 @if (cadastro.itens(); as todos) {
-  <div class="filtros">
-    <input type="search" placeholder="Buscar pelo nome" aria-label="Buscar pelo nome" [value]="busca()"
-      (input)="busca.set($any($event.target).value); limite.set(passo)" />
-    <app-seletor rotulo="Categoria" [opcoes]="categorias" [valor]="categoria()" (mudou)="trocarCategoria($event)" />
-    <app-seletor rotulo="Subcategoria" [opcoes]="subcategorias()" [valor]="subcategoria()" (mudou)="subcategoria.set($event); limite.set(passo)" />
-    <app-seletor rotulo="Valor" [opcoes]="situacoesValor" [valor]="comValor()" (mudou)="comValor.set($event); limite.set(passo)" />
-  </div>
-  <p class="apagado contagem">{{ filtrados().length | number }} de {{ todos.length | number }} itens
-    @if (cadastro.catalogo()?.sincronizadoEm; as quando) { · dados do jogo de {{ quando | date: 'dd/MM/yyyy HH:mm' }} }
-  </p>
+  <input type="search" class="busca" placeholder="Buscar no catálogo, em inglês ou português" aria-label="Buscar no catálogo"
+    [value]="busca()" (input)="buscar($any($event.target).value)" />
 
-  @if (cadastro.catalogo()?.avisos?.length) {
-    <details class="contagem">
-      <summary>Informações que faltam ou divergem nas fontes ({{ cadastro.catalogo()!.avisos.length }})</summary>
-      <ul>@for (a of cadastro.catalogo()!.avisos; track a) { <li class="apagado">{{ a }}</li> }</ul>
-    </details>
-  }
-
-  <ul class="grade-itens">
-    @for (item of visiveis(); track item.id) {
-      <li><app-cartao-item [item]="item" (ver)="detalhe.set(item)" (editar)="formulario.set({ item })" (excluir)="cadastro.excluir(item)" /></li>
-    } @empty {
-      <li class="vazio">Nenhum item com esse filtro.</li>
+  <div class="abas" role="group" aria-label="Seção do catálogo">
+    @for (a of abas(); track a.id) {
+      <button type="button" [attr.aria-pressed]="nosUpgrades() ? a.id === 'upgrades' : a.id === atual()" (click)="trocarAba(a.id)">
+        {{ a.nome }} @if (a.total !== null) { <span>{{ a.total | number }}</span> }
+      </button>
     }
-  </ul>
-  @if (filtrados().length > visiveis().length) {
-    <button type="button" class="botao mais-itens" (click)="limite.set(limite() + passo)">Mostrar mais itens</button>
+  </div>
+
+  @if (nosUpgrades()) {
+    <app-upgrades [busca]="busca()" />
+  } @else {
+    <div class="filtros">
+      @if (subcategorias().length > 2) {
+        <app-seletor [rotulo]="atual() === 'attachments' ? 'Encaixe' : 'Tipo'" [opcoes]="subcategorias()" [valor]="subcategoria()" (mudou)="subcategoria.set($event)" />
+      }
+      @if (atual() === 'attachments') {
+        <app-seletor rotulo="Arma compatível" [opcoes]="armas()" [valor]="arma()" (mudou)="arma.set($event)" />
+      }
+      <app-seletor rotulo="Preço" [opcoes]="situacoesPreco" [valor]="comPreco()" (mudou)="comPreco.set($event)" />
+      @if (filtrando()) { <button type="button" class="link" (click)="limparFiltros()">Limpar filtros</button> }
+    </div>
+    @if (armaEscolhida(); as a) {
+      <p class="ajuda">{{ a.nome }} aceita {{ a.slots.length }} {{ a.slots.length === 1 ? 'attachment' : 'attachments, um por encaixe' }}: {{ nomes(a.slots) }}.</p>
+    }
+
+    <ul class="grade-itens">
+      @for (e of visiveis(); track e.chave) {
+        <li><app-cartao-item [entrada]="e" (ver)="detalhe.set($event)" (editar)="formulario.set({ item: $event })" /></li>
+      } @empty {
+        <li class="vazio">
+          @if (busca()) { Nada encontrado para "{{ busca() }}". } @else { Nada com esses filtros. }
+        </li>
+      }
+    </ul>
+    @if (filtradas().length > visiveis().length) {
+      <button type="button" class="botao mais-itens" (click)="mostrarMais()">Mostrar mais ({{ filtradas().length - visiveis().length | number }} restantes)</button>
+    }
   }
 
   @if (cadastro.catalogo(); as catalogo) {
+    @if (catalogo.avisos.length) {
+      <details class="ajuda">
+        <summary>Informações que faltam ou divergem nas fontes ({{ catalogo.avisos.length }})</summary>
+        <ul>@for (a of catalogo.avisos; track a) { <li>{{ a }}</li> }</ul>
+      </details>
+    }
     @if (detalhe(); as item) {
       <app-detalhe-item [item]="item" [itens]="todos" [catalogo]="catalogo" (fechou)="detalhe.set(null)"
         (editar)="detalhe.set(null); formulario.set({ item })" />
     }
     @if (formulario(); as f) {
-      <app-form-item [item]="f.item" [itens]="todos" [catalogo]="catalogo" (salvo)="cadastro.guardar($event)" (fechou)="formulario.set(null)" />
+      <app-form-item [item]="f.item" [novoAttachment]="!f.item && atual() === 'attachments' && !nosUpgrades()" [itens]="todos" [catalogo]="catalogo"
+        (salvo)="aoSalvar($event)" (fechou)="formulario.set(null)" />
     }
   }
+} @else {
+  <p class="vazio">Carregando o catálogo…</p>
 }

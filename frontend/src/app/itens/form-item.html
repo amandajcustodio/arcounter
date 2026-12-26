@@ -1,11 +1,17 @@
-<app-janela [titulo]="item() ? 'Editar item' : novoAttachment() ? 'Cadastrar attachment' : 'Cadastrar item'" (fechou)="aoFechar()">
+<app-janela [titulo]="item() ? 'Editar item' : novoAttachment() ? 'Cadastrar attachment' : 'Cadastrar item'" [larga]="!!categoria()" (fechou)="aoFechar()">
   <form class="formulario" (submit)="salvar($event)">
     <div>
-      <label for="categoria">Categoria</label>
-      <app-seletor idCampo="categoria" vazio="Escolha a categoria" [opcoes]="categorias" [valor]="categoria()" (mudou)="trocarCategoria($event)" />
+      <p class="rotulo" id="rotulo-categoria">Categoria</p>
+      <div class="niveis" role="group" aria-labelledby="rotulo-categoria">
+        @for (o of categorias; track o.valor) {
+          <button type="button" [attr.aria-pressed]="o.valor === categoria()" (click)="o.valor !== categoria() && trocarCategoria(o.valor)">{{ o.rotulo }}</button>
+        }
+      </div>
     </div>
 
     @if (categoria(); as c) {
+      <div class="colunas-form">
+      <div class="formulario">
       @if (c === 'Armas') {
         <div class="dupla">
           <div>
@@ -28,12 +34,12 @@
       <div>
         <label for="nome">Nome do item</label>
         <input id="nome" required maxlength="100" autocomplete="off" [value]="nome()" (input)="nome.set($any($event.target).value)" />
-        @if (c === 'Armas') { <p class="dica">O nível entra no fim do nome ao salvar, como em "Il Toro Amplificada".</p> }
+        @if (c === 'Armas') { <p class="ajuda">O nível entra no fim do nome ao salvar, como em "Il Toro Amplificada".</p> }
       </div>
 
       <div>
-        <label for="valor">{{ c === 'Armas' ? 'Valor da arma, sem attachments e upgrades' : 'Valor por unidade' }}</label>
-        <app-campo-valor idCampo="valor" [(valor)]="valor" />
+        <label for="valor">{{ c === 'Armas' ? 'Preço da arma, sem attachments e upgrades' : 'Preço por unidade' }}</label>
+        <app-campo-valor idCampo="valor" vazio="Definir preço" [(valor)]="valor" />
       </div>
 
       @if (c === 'Itens' && subcategoria() === attachment) {
@@ -57,13 +63,15 @@
         @if (arma(); as a) {
           <app-config-arma [arma]="a" [nivel]="nivel()" [itens]="itens()" [config]="config()" (mudou)="config.set($event)" />
           @if (valorComConfiguracao() !== (valor() ?? 0)) {
-            <p>Valor com esta configuração: <strong class="dinheiro">{{ valorComConfiguracao() | reais }}</strong></p>
+            <p>Preço com esta configuração: <strong>{{ valorComConfiguracao() | reais }}</strong></p>
           }
         } @else {
-          <p class="dica">Para escolher attachments e upgrades, selecione uma arma de ARC Raiders. As regras vêm do catálogo do jogo.</p>
+          <p class="ajuda">Para escolher attachments e upgrades, selecione uma arma de ARC Raiders. As regras vêm do catálogo do jogo.</p>
         }
       }
 
+      </div>
+      <div class="formulario">
       <fieldset>
         <legend>Imagem</legend>
         @if (foto(); as url) {
@@ -76,14 +84,12 @@
           }
         </div>
       </fieldset>
-
       <div>
-        <label for="descricao">Descrição</label>
+        <label for="descricao">Descrição (opcional)</label>
         <textarea id="descricao" rows="3" maxlength="2000" [value]="descricao()" (input)="descricao.set($any($event.target).value)"></textarea>
       </div>
-
-      <fieldset>
-        <legend>Materiais para fabricar</legend>
+      <details [open]="composicao().length > 0">
+        <summary>Materiais para fabricar <span class="apagado">{{ composicao().length || 'nenhum' }}</span></summary>
         <ul class="receita">
           @for (m of composicao(); track m.itemId ?? m.nome; let i = $index) {
             <li>
@@ -100,10 +106,12 @@
           <input id="rendimento" type="number" required min="1" step="1" [value]="rendimento()"
             (input)="rendimento.set($any($event.target).valueAsNumber)" />
         </div>
-      </fieldset>
+      </details>
+      </div>
+      </div>
     }
 
-    <div class="acoes">
+    <div class="rodape-janela">
       <button type="button" class="botao" (click)="fechar()">Cancelar</button>
       <button type="submit" class="botao primario" [disabled]="salvando() || !categoria()">Salvar item</button>
     </div>

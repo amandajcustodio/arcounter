@@ -1,15 +1,20 @@
 import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
+import { Icone } from './icone';
 
-/** Janela modal. Abre ao ser criada; quem usa a remove da tela no evento "fechou". */
+/**
+ * Janela modal. Abre ao ser criada; quem usa a remove da tela no evento "fechou".
+ * Um elemento com a classe "rodape-janela" fica sempre visível embaixo.
+ */
 @Component({
   selector: 'app-janela',
+  imports: [Icone],
   template: `
     <dialog #dialogo [class.larga]="larga()" [attr.aria-label]="titulo()" (close)="aoFechar($event)">
       <header>
         <h2>{{ titulo() }}</h2>
-        <button type="button" class="botao fechar" aria-label="Fechar" (click)="fechar()">×</button>
+        <button type="button" class="botao so-icone" aria-label="Fechar" (click)="fechar()"><app-icone nome="fechar" /></button>
       </header>
-      <ng-content />
+      <div class="corpo"><ng-content /></div>
     </dialog>
   `,
 })

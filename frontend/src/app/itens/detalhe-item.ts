@@ -4,7 +4,7 @@ import { Api } from '../api';
 import { Avisos } from '../avisos';
 import { Janela } from '../comum/janela';
 import { ReaisPipe } from '../comum/reais';
-import { Catalogo, Item, Parte, ROTULO_SLOT, rotuloNivel } from '../modelos';
+import { Catalogo, Item, Parte, ROTULO_RARIDADE, ROTULO_SLOT, rotuloNivel } from '../modelos';
 import { FotoItem } from './foto-item';
 import { Partes } from './partes';
 
@@ -14,14 +14,14 @@ import { Partes } from './partes';
   template: `
     <app-janela [titulo]="item().nome" (fechou)="fechou.emit()">
       <div class="ficha">
-        <app-foto-item [foto]="item().foto" [nome]="item().nome" [enquadramento]="item().enquadramento" />
+        <app-foto-item [foto]="item().foto" [nome]="item().nome" [enquadramento]="item().enquadramento" [raridade]="item().raridade" />
         <dl>
-          <div><dt>Valor</dt><dd class="dinheiro">{{ item().valorVenda ? (item().valorVenda | reais) : 'Sem valor definido' }}</dd></div>
+          <div><dt>Preço</dt><dd>{{ item().valorVenda ? (item().valorVenda | reais) : 'Sem preço' }}</dd></div>
           <div><dt>Categoria</dt><dd>{{ item().categoria }}{{ item().subcategoria ? ' · ' + item().subcategoria : '' }}</dd></div>
           @if (item().nivel; as n) { <div><dt>Nível</dt><dd>{{ arma()?.nivelUnico && n < 5 ? 'Nível único' : nivel(n) }}</dd></div> }
-          @if (item().raridade) { <div><dt>Raridade no jogo</dt><dd>{{ item().raridade }}</dd></div> }
+          @if (item().raridade) { <div><dt>Raridade no jogo</dt><dd>{{ raridades[item().raridade!] || item().raridade }}</dd></div> }
           @if (item().valorJogo; as v) { <div><dt>Preço no jogo</dt><dd>{{ v | number }} moedas</dd></div> }
-          @if (item().nomePt && item().nomePt !== item().nome) { <div><dt>Tradução</dt><dd>{{ item().nomePt }}</dd></div> }
+          @if (item().nomeEn && item().nomeEn !== item().nome) { <div><dt>Nome em inglês</dt><dd>{{ item().nomeEn }}</dd></div> }
           @if (item().slot; as s) { <div><dt>Encaixe</dt><dd>{{ slots[s] }}</dd></div> }
         </dl>
       </div>
@@ -29,7 +29,7 @@ import { Partes } from './partes';
 
       @if (arma(); as a) {
         <h3>Configuração</h3>
-        <p>Aceita {{ a.slots.length }} attachment(s){{ a.slots.length ? ': ' + nomesSlots(a.slots) : '' }}.</p>
+        <p>{{ a.slots.length ? 'Encaixes para attachments: ' + nomesSlots(a.slots) : 'Não aceita attachments' }}.</p>
         @if (configuracao().length) { <p>Padrão deste cadastro: {{ configuracao().join(', ') }}.</p> }
       }
       @if (item().slot) {
@@ -38,11 +38,11 @@ import { Partes } from './partes';
       }
 
       <h3>Materiais para fabricar</h3>
-      @if (item().nivel && item().composicao.length) {
+      @if (item().nivel! > 1 && item().composicao.length) {
         <p class="apagado">Já inclui a fabricação dos níveis anteriores da arma.</p>
       }
       @if (partes(); as p) { <app-partes [partes]="p" /> }
-      <div class="acoes"><button type="button" class="botao" (click)="editar.emit()">Editar item</button></div>
+      <div class="rodape-janela"><button type="button" class="botao primario" (click)="editar.emit()">Editar cadastro</button></div>
     </app-janela>
   `,
 })
@@ -56,6 +56,7 @@ export class DetalheItem implements OnInit {
   readonly editar = output<void>();
 
   protected readonly slots = ROTULO_SLOT;
+  protected readonly raridades = ROTULO_RARIDADE;
   protected readonly nivel = rotuloNivel;
   protected readonly partes = signal<Parte[] | null>(null);
   protected readonly arma = computed(() => this.catalogo().armas.find((a) => a.id === this.item().arma));

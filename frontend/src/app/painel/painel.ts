@@ -1,5 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
 import { ReaisPipe, reais } from '../comum/reais';
@@ -12,7 +13,7 @@ type Periodo = keyof typeof PERIODOS | 'personalizado';
 
 @Component({
   selector: 'app-painel',
-  imports: [Colunas, Seletor, ReaisPipe, DecimalPipe],
+  imports: [RouterLink, Colunas, Seletor, ReaisPipe, DecimalPipe],
   templateUrl: './painel.html',
 })
 export class PainelPagina {

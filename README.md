@@ -31,9 +31,12 @@ A Embark não oferece uma API pública. O catálogo cruza três bases da comunid
 | [ARC Raiders Wiki](https://arcraiders.wiki) | Upgrades (materiais, pré-requisitos e conflitos), encaixes e moedas |
 
 - No primeiro uso, o cadastro é preenchido com a cópia em `backend/src/catalogo/arc-raiders.json`.
-- O botão "Sincronizar com ARC Raiders", na tela de itens, busca os dados atuais. Ele não troca os campos
+- O botão "Buscar novidades", no Catálogo, busca os dados atuais. Ele não troca os campos
   que você editou nem traz de volta um item que você excluiu.
-- O que faltar ou divergir nas fontes aparece como aviso na tela de itens, sem ser completado com um palpite.
+- Os nomes aparecem em português. Os oficiais vêm do ArcTracker; os que as fontes só têm em inglês (quase todos cosméticos
+  e upgrades) estão em `backend/src/catalogo/traducoes.json`. Depois de mudar esse arquivo, aumente `VERSAO_TRADUCAO` em
+  `traduzir.js` para o cadastro ser traduzido de novo. A busca também aceita o nome em inglês.
+- O que faltar ou divergir nas fontes aparece como aviso no Catálogo, sem ser completado com um palpite.
 - O jogo não tem valores em reais: os itens entram sem valor, e o preço em moedas aparece só nos detalhes.
 
 ## Onde ficam os dados
@@ -60,7 +63,7 @@ As tabelas são criadas sozinhas no primeiro acesso. Os dados online são separa
 - Não dá para entregar mais do que falta, nem reduzir a quantidade pedida abaixo do que já foi entregue.
 - Um item que está em alguma ordem não pode ser excluído do cadastro.
 - Os valores ficam gravados na ordem quando o item é adicionado. Mudar o cadastro não altera ordens existentes;
-  ao editar o item na ordem, dá para trazer os valores atuais.
+  ao editar o item na ordem, dá para trazer os preços atuais do catálogo.
 - O valor de uma arma é o dela mais o dos attachments e upgrades escolhidos.
 - Os materiais de uma arma incluem os dos níveis anteriores. Itens feitos em lote, como munição, contam lotes inteiros.
 - O que foi entregue conta como concluído. O contrário não: dá para concluir antes de entregar.

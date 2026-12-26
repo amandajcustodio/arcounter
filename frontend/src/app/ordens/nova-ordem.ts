@@ -1,72 +1,103 @@
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
-import { Janela } from '../comum/janela';
+import { Icone } from '../comum/icone';
+import { Menu } from '../comum/menu';
+import { Passos } from '../comum/passos';
 import { ReaisPipe } from '../comum/reais';
 import { Cadastro } from '../itens/cadastro';
 import { FotoItem } from '../itens/foto-item';
-import { NovaLinha, diaLocal } from '../modelos';
+import { Entrada } from '../itens/vitrine';
+import { Item, NovaLinha, diaLocal } from '../modelos';
+import { EscolherItem } from './escolher-item';
 import { FormLinha } from './form-linha';
+import { Rascunho, linhaSimples } from './rascunho';
 
 @Component({
   selector: 'app-nova-ordem',
-  imports: [RouterLink, ReaisPipe, FotoItem, FormLinha, Janela],
+  imports: [RouterLink, DecimalPipe, ReaisPipe, FotoItem, FormLinha, EscolherItem, Passos, Menu, Icone],
   template: `
-    <a routerLink="/ordens" class="voltar">Voltar para as ordens</a>
-    <div class="cabecalho"><h1>Nova ordem de serviço</h1></div>
-
-    <section class="cartao datas">
+    <a routerLink="/ordens" class="voltar"><app-icone nome="voltar" />Ordens</a>
+    <div class="cabecalho">
       <div>
-        <label for="criacao">Data de criação</label>
-        <input id="criacao" type="date" [value]="criacao()" (input)="criacao.set($any($event.target).value)" />
+        <h1>Nova ordem</h1>
+        <p class="apagado">Clique nos itens para colocar na ordem. Nas armas, você escolhe nível, attachments e upgrades.</p>
       </div>
-      <div>
-        <label for="prevista">Data prevista para entrega</label>
-        <input id="prevista" type="date" [min]="criacao()" [value]="prevista()"
-          (input)="prevista.set($any($event.target).value)" />
-      </div>
-    </section>
+    </div>
 
     @if (cadastro.itens(); as itens) {
       @if (cadastro.catalogo(); as catalogo) {
-        <section class="cartao">
-          <h2>Itens da ordem</h2>
-          <app-form-linha #novo [itens]="itens" [catalogo]="catalogo" (enviou)="adicionar($event)" />
-          <ul class="linhas-novas">
-            @for (l of detalhadas(); track l.chave) {
-              <li>
-                <app-foto-item [foto]="l.item.foto" [nome]="l.item.nome" [enquadramento]="l.item.enquadramento" />
-                <div>
-                  <strong>{{ l.item.nome }}</strong>
-                  <p class="apagado">{{ l.item.categoria }}{{ l.config.length ? ' · ' + l.config.join(', ') : '' }}</p>
-                  @if (l.linha.observacao) { <p class="apagado">{{ l.linha.observacao }}</p> }
-                </div>
-                <input type="number" min="1" step="1" [value]="l.linha.quantidade" [attr.aria-label]="'Quantidade de ' + l.item.nome"
-                  (input)="mudar(l.chave, { quantidade: $any($event.target).valueAsNumber })" />
-                <p class="precos"><strong class="dinheiro">{{ l.total | reais }}</strong><span class="apagado">{{ l.unitario | reais }} cada</span></p>
-                <div class="acoes">
-                  <button type="button" class="botao" [attr.aria-label]="'Editar ' + l.item.nome" (click)="editando.set(l.chave)">Editar</button>
-                  <button type="button" class="botao texto-perigo" [attr.aria-label]="'Remover ' + l.item.nome" (click)="remover(l.chave)">Remover</button>
-                </div>
-              </li>
-            }
-          </ul>
-        </section>
+        <div class="montagem">
+          <section aria-label="Escolher itens"><app-escolher-item [naOrdem]="naOrdem()" (escolheu)="escolher($event)" /></section>
+
+          <aside #resumo class="cartao resumo" aria-label="Resumo da ordem">
+            <h2>Sua ordem @if (unidades(); as n) { <span>{{ n | number }} {{ n === 1 ? 'item' : 'itens' }}</span> }</h2>
+            <ul>
+              @for (l of detalhadas(); track l.chave) {
+                <li>
+                  <app-foto-item [foto]="l.item.foto" [nome]="l.item.nome" [enquadramento]="l.item.enquadramento" />
+                  <div>
+                    <button type="button" class="nome" [attr.aria-label]="'Editar ' + l.item.nome" (click)="editando.set(l.chave)">{{ l.item.nome }}</button>
+                    @if (l.config.length) { <p class="tipo">{{ l.config.join(', ') }}</p> }
+                    @if (l.linha.observacao) { <p class="tipo">“{{ l.linha.observacao }}”</p> }
+                  </div>
+                  <app-menu [rotulo]="'Mais ações de ' + l.item.nome">
+                    <button type="button" role="menuitem" (click)="editando.set(l.chave)"><app-icone nome="editar" />Editar</button>
+                    <button type="button" role="menuitem" class="perigo" (click)="rascunho.remover(l.chave)"><app-icone nome="excluir" />Remover</button>
+                  </app-menu>
+                  <app-passos [rotulo]="'Quantidade de ' + l.item.nome" [valor]="l.linha.quantidade" (mudou)="rascunho.mudar(l.chave, comQuantidade(l.linha, $event))" />
+                  @if (l.unitario) {
+                    <strong class="preco">{{ l.total | reais }}</strong>
+                  } @else {
+                    <button type="button" class="link preco" (click)="editando.set(l.chave)">Definir preço</button>
+                  }
+                </li>
+              } @empty {
+                <li class="vazio">Nenhum item ainda. Escolha um na lista.</li>
+              }
+            </ul>
+
+            <div class="fecho-ordem">
+              <div>
+                <label for="prevista">Entregar até</label>
+                <input id="prevista" type="date" [min]="criacao()" [value]="prevista()" (input)="prevista.set($any($event.target).value)" />
+              </div>
+              <details>
+                <summary>Criada em {{ criacao() === hoje ? 'hoje' : criacao().split('-').reverse().join('/') }}</summary>
+                <label for="criacao">Data de criação</label>
+                <input id="criacao" type="date" [value]="criacao()" (input)="criacao.set($any($event.target).value)" />
+              </details>
+              <p class="soma"><span>Total</span><strong class="total">{{ valorTotal() | reais }}</strong></p>
+              @if (semPreco(); as n) {
+                <p class="alerta">{{ n === 1 ? '1 item está sem preço e não entra no total.' : n + ' itens estão sem preço e não entram no total.' }}</p>
+              }
+              <button type="button" class="botao primario" [disabled]="salvando() || !linhas().length" (click)="salvar()">
+                {{ salvando() ? 'Criando…' : 'Criar ordem' }}
+              </button>
+            </div>
+          </aside>
+        </div>
+        @if (linhas().length) {
+          <div class="barra-ordem">
+            <p><strong>{{ valorTotal() | reais }}</strong> <span class="apagado">{{ unidades() | number }} {{ unidades() === 1 ? 'item' : 'itens' }}</span></p>
+            <button type="button" class="botao primario" (click)="resumo.scrollIntoView({ behavior: 'smooth' })">Ver ordem</button>
+          </div>
+        }
+
+        @if (escolhendo(); as e) {
+          <app-form-linha [itens]="itens" [catalogo]="catalogo" [itemInicial]="e.sugerido" [versoes]="e.itens"
+            (enviou)="adicionar($event)" (fechou)="escolhendo.set(null)" />
+        }
         @if (emEdicao(); as l) {
-          <app-janela [titulo]="'Editar ' + l.item.nome" (fechou)="editando.set(null)">
-            <app-form-linha prefixo="editar-" [itens]="itens" [catalogo]="catalogo" [inicial]="l.inicial" (enviou)="salvarEdicao(l.chave, l.inicial.valorBase, $event)" />
-          </app-janela>
+          <app-form-linha [itens]="itens" [catalogo]="catalogo" [itemInicial]="l.item" [versoes]="l.versoes" [inicial]="l.inicial"
+            (enviou)="salvarEdicao(l.chave, $event)" (fechou)="editando.set(null)" />
         }
       }
+    } @else {
+      <p class="vazio">Carregando o catálogo…</p>
     }
-
-    <div class="rodape">
-      <p>Valor total da ordem: <strong class="dinheiro grande">{{ valorTotal() | reais }}</strong></p>
-      <button type="button" class="botao primario" [disabled]="salvando()" (click)="salvar()">
-        Criar ordem de serviço
-      </button>
-    </div>
   `,
 })
 export class NovaOrdemPagina {
@@ -74,14 +105,15 @@ export class NovaOrdemPagina {
   private readonly avisos = inject(Avisos);
   private readonly router = inject(Router);
   protected readonly cadastro = inject(Cadastro);
-  private readonly formulario = viewChild<FormLinha>('novo');
+  protected readonly rascunho = inject(Rascunho);
+  protected readonly linhas = this.rascunho.linhas;
 
+  protected readonly hoje = diaLocal();
   protected readonly criacao = signal(diaLocal());
   protected readonly prevista = signal(diaLocal(7));
-  protected readonly linhas = signal<{ chave: number; linha: NovaLinha }[]>([]);
+  protected readonly escolhendo = signal<Entrada | null>(null);
   protected readonly editando = signal<number | null>(null);
   protected readonly salvando = signal(false);
-  private proxima = 1;
 
   protected readonly detalhadas = computed(() => {
     const itens = this.cadastro.itens() ?? [];
@@ -98,54 +130,69 @@ export class NovaOrdemPagina {
         chave,
         linha,
         item,
+        versoes: this.versoes(itens, item),
         inicial: { ...linha, valorBase },
         config: [...attachments, ...upgrades].map((x) => x.nome),
         unitario,
-        total: unitario * (linha.quantidade || 0),
+        total: unitario * linha.quantidade,
       };
     });
   });
   protected readonly emEdicao = computed(() => this.detalhadas().find((l) => l.chave === this.editando()));
   protected readonly valorTotal = computed(() => this.detalhadas().reduce((soma, l) => soma + l.total, 0));
+  protected readonly unidades = computed(() => this.detalhadas().reduce((soma, l) => soma + l.linha.quantidade, 0));
+  protected readonly semPreco = computed(() => this.detalhadas().filter((l) => !l.unitario).length);
+  protected readonly naOrdem = computed(() => {
+    const mapa = new Map<number, number>();
+    for (const { linha } of this.linhas()) mapa.set(linha.itemId, (mapa.get(linha.itemId) ?? 0) + linha.quantidade);
+    return mapa;
+  });
 
   constructor() {
     this.cadastro.carregar();
   }
 
+  /** Um item comum que já tem preço entra direto; armas e itens sem preço abrem a janela. */
+  protected escolher(entrada: Entrada) {
+    const item = entrada.sugerido;
+    if (item.categoria === 'Armas' || !item.valorVenda) return this.escolhendo.set(entrada);
+    const igual = this.linhas().find(({ linha }) => linha.itemId === item.id && linhaSimples(linha));
+    if (igual) this.rascunho.mudar(igual.chave, this.comQuantidade(igual.linha, igual.linha.quantidade + 1));
+    else this.rascunho.adicionar({ itemId: item.id, quantidade: 1, attachments: [], upgrades: [], observacao: '' });
+  }
+
   protected adicionar(linha: NovaLinha) {
-    this.linhas.update((ls) => [...ls, { chave: this.proxima++, linha }]);
+    this.rascunho.adicionar(linha);
+    this.escolhendo.set(null);
   }
 
-  protected mudar(chave: number, dados: Partial<NovaLinha>) {
-    this.linhas.update((ls) => ls.map((l) => (l.chave === chave ? { ...l, linha: { ...l.linha, ...dados } } : l)));
-  }
-
-  protected salvarEdicao(chave: number, valorAnterior: number, dados: NovaLinha) {
-    const antes = this.linhas().find((l) => l.chave === chave)?.linha;
-    // "valorBase" só vem quando foi alterado; senão, continua o que já valia.
-    const valorBase = dados.valorBase ?? (antes?.valorBase === undefined ? undefined : valorAnterior);
-    this.mudar(chave, { ...dados, valorBase });
+  protected salvarEdicao(chave: number, linha: NovaLinha) {
+    this.rascunho.mudar(chave, linha);
     this.editando.set(null);
   }
 
-  protected remover(chave: number) {
-    this.linhas.update((ls) => ls.filter((l) => l.chave !== chave));
+  protected comQuantidade(linha: NovaLinha, quantidade: number): NovaLinha {
+    return { ...linha, quantidade };
+  }
+
+  private versoes(itens: Item[], item: Item) {
+    return item.arma && item.jogoId
+      ? itens.filter((i) => i.arma === item.arma && i.jogoId).sort((a, b) => a.nivel! - b.nivel!)
+      : [];
   }
 
   protected async salvar() {
-    // Inclui o item que foi escolhido mas ficou sem clicar em "Adicionar item".
-    this.formulario()?.enviar();
-
     this.salvando.set(true);
     const criada = await this.avisos.tentar(
       this.api.criarOrdem({
         dataCriacao: this.criacao(),
         dataPrevista: this.prevista(),
-        itens: this.linhas().map((l) => l.linha),
+        itens: this.detalhadas().map((l) => l.linha),
       }),
     );
     this.salvando.set(false);
     if (criada) {
+      this.linhas.set([]);
       this.avisos.mostrar('Ordem criada.');
       this.router.navigate(['/ordens', criada.valor.id]);
     }

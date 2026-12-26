@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { Parte } from '../modelos';
 import { FotoItem } from './foto-item';
 
@@ -8,7 +8,7 @@ import { FotoItem } from './foto-item';
   selector: 'app-partes',
   imports: [FotoItem, DecimalPipe],
   template: `
-    @for (p of partes(); track $index) {
+    @for (p of doTotal(); track $index) {
       <section>
         @if (partes().length > 1 || p.rendimento > 1) {
           <h4>
@@ -40,4 +40,13 @@ import { FotoItem } from './foto-item';
 })
 export class Partes {
   readonly partes = input.required<Parte[]>();
+  /** Unidades a fabricar. Sem ela, mostra o que uma fabricação gasta. */
+  readonly unidades = input<number | null>(null);
+
+  protected readonly doTotal = computed(() =>
+    this.partes().map((p) => {
+      const vezes = Math.ceil((this.unidades() ?? 1) / p.rendimento);
+      return { ...p, materiais: p.materiais.map((m) => ({ ...m, quantidade: m.quantidade * vezes })) };
+    }),
+  );
 }

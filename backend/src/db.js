@@ -111,6 +111,8 @@ const MIGRACOES = {
     -- Todo item do jogo que já entrou no cadastro; assim, um item excluído não volta sozinho.
     CREATE TABLE itens_importados (jogo_id TEXT PRIMARY KEY);
   `,
+  // "nome" passou a ser o nome em português; nome_pt deixou de ser usada.
+  '3-nomes-em-portugues': 'ALTER TABLE itens ADD COLUMN nome_en TEXT;',
 };
 
 /** "executar" aceita vários comandos de uma vez; "consultar" devolve as linhas. */

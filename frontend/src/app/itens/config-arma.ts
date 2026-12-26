@@ -34,8 +34,9 @@ export interface Configuracao {
     @if (nivel() === amplificada) {
       <fieldset>
         <legend>Upgrades <span class="apagado">{{ config().upgrades.length }} de {{ arma().upgrades.length }} disponíveis</span></legend>
+        <div class="upgrades">
         @for (u of upgrades(); track u.id) {
-          <label class="upgrade" [class.inativo]="u.impedimento">
+          <label class="upgrade" [class.inativo]="u.impedimento" [class.marcado]="u.marcado">
             <input type="checkbox" [checked]="u.marcado" [disabled]="!!u.impedimento" (change)="alternar(u)" />
             <span>
               <strong>{{ u.nome }}</strong>
@@ -44,16 +45,20 @@ export interface Configuracao {
             </span>
           </label>
         }
+        </div>
       </fieldset>
     }
   `,
   styles: `
-    fieldset { min-width: 0; margin: 1rem 0 0; padding: 0; border: 0; }
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    fieldset + fieldset { margin-top: 1.25rem; }
     legend { margin-bottom: 0.5rem; padding: 0; font-weight: 600; }
     legend span { font-weight: 400; margin-left: 0.5rem; }
-    .encaixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem; }
+    .encaixes, .upgrades { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0.75rem; }
     .rotulo { display: block; margin-bottom: 0.3rem; color: var(--apagado); }
-    .upgrade { display: flex; gap: 0.75rem; margin: 0; padding: 0.5rem 0; color: var(--texto); cursor: pointer; }
+    .upgrade { display: flex; gap: 0.75rem; margin: 0; padding: 0.75rem; color: var(--texto); border: 1px solid var(--borda); border-radius: var(--raio); cursor: pointer; }
+    .upgrade:hover:not(.inativo) { border-color: var(--borda-forte); }
+    .upgrade.marcado { border-color: var(--amarelo); background: var(--realce); }
     .upgrade.inativo { color: var(--apagado); cursor: default; }
     .upgrade input { flex: none; margin-top: 0.15rem; }
     .mais { margin-left: 0.5rem; color: var(--amarelo); }
@@ -80,7 +85,7 @@ export class ConfigArma {
           valor: i.id,
           rotulo: i.nome,
           detalhe: [i.descricao, i.valorVenda ? `+ ${reais(i.valorVenda)}` : ''].filter(Boolean).join(' · '),
-          busca: i.nomePt ?? '',
+          busca: i.nomeEn ?? '',
           foto: i.foto,
           enquadramento: i.enquadramento,
         })),

@@ -7,7 +7,7 @@ const { carregarReceitas, montarPartes } = require('./materiais');
 const { ErroHttp, texto, textoLivre, inteiro, centavos, lista, idDaRota } = require('./validacao');
 
 // "foto" é a que aparece na tela: a enviada pelo usuário ou, na falta dela, a do jogo.
-const COLUNAS = `id, nome, nome_pt AS "nomePt", categoria, subcategoria, descricao, raridade,
+const COLUNAS = `id, nome, nome_en AS "nomeEn", categoria, subcategoria, descricao, raridade,
   valor_venda::float8 AS "valorVenda", valor_jogo AS "valorJogo",
   COALESCE(foto, imagem_jogo) AS foto, foto IS NOT NULL AS "fotoPropria", enquadramento,
   composicao, rendimento, arma, nivel, attachments, upgrades, slot, armas, jogo_id AS "jogoId"`;
@@ -160,8 +160,8 @@ function rotasItens(db, fotos) {
   const ligarAoJogo = async (item) => {
     if (item.jogoId || item.categoria !== 'Armas') return item;
     const [atualizado] = await db.consultar(
-      `UPDATE itens SET (imagem_jogo, raridade, valor_jogo, nome_pt) =
-         (SELECT j.imagem_jogo, j.raridade, j.valor_jogo, j.nome_pt FROM itens j WHERE j.jogo_id = $1)
+      `UPDATE itens SET (imagem_jogo, raridade, valor_jogo, nome_en) =
+         (SELECT j.imagem_jogo, j.raridade, j.valor_jogo, j.nome_en FROM itens j WHERE j.jogo_id = $1)
        WHERE id = $2 RETURNING ${COLUNAS}`,
       [`arma-${item.arma}-${item.nivel}`, item.id],
     );

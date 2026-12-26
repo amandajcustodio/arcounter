@@ -1,40 +1,72 @@
-import { Component, input, output } from '@angular/core';
-import { ReaisPipe } from '../comum/reais';
-import { AMPLIFICADA, Item, rotuloNivel } from '../modelos';
+import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
+import { Avisos } from '../avisos';
+import { CampoValor } from '../comum/campo-valor';
+import { Icone } from '../comum/icone';
+import { Menu } from '../comum/menu';
+import { AMPLIFICADA, Item, rotuloVersao } from '../modelos';
+import { Cadastro } from './cadastro';
 import { FotoItem } from './foto-item';
+import { Entrada } from './vitrine';
 
+/** Ficha do catálogo. Uma arma mostra todos os níveis em uma ficha só; o preço é editado aqui mesmo. */
 @Component({
   selector: 'app-cartao-item',
-  imports: [FotoItem, ReaisPipe],
+  imports: [FotoItem, CampoValor, Menu, Icone],
   template: `
-    <button type="button" class="abrir" [attr.aria-label]="'Ver detalhes de ' + item().nome" (click)="ver.emit()">
-      <app-foto-item [foto]="item().foto" [nome]="item().nome" [enquadramento]="item().enquadramento" />
+    <button type="button" class="abrir" tabindex="-1" aria-hidden="true" (click)="ver.emit(item())">
+      <app-foto-item [foto]="item().foto" [nome]="item().nome" [enquadramento]="item().enquadramento" [raridade]="item().raridade" />
     </button>
-    <div>
-      <p class="apagado">{{ item().categoria }}{{ item().subcategoria ? ' · ' + item().subcategoria : '' }}</p>
-      <h2>{{ item().nome }}</h2>
-      @if (item().nivel; as n) {
-        <p>
-          {{ nivel(n) }}
-          @if (n === amplificada) { · {{ item().upgrades.length }} {{ item().upgrades.length === 1 ? 'upgrade' : 'upgrades' }} }
-        </p>
+    <div class="info">
+      <p class="tipo">{{ entrada().tipo }}</p>
+      <h3><button type="button" class="nome" [attr.aria-label]="'Ver detalhes de ' + item().nome" (click)="ver.emit(item())">{{ item().nome }}</button></h3>
+      @if (item().nivel === amplificada) {
+        <p class="tipo">{{ item().upgrades.length }} {{ item().upgrades.length === 1 ? 'upgrade' : 'upgrades' }}</p>
       }
     </div>
-    <p class="valor">
-      @if (item().valorVenda) { {{ item().valorVenda | reais }} } @else { <small>Sem valor definido</small> }
-    </p>
-    <div class="acoes">
-      <button type="button" class="botao" [attr.aria-label]="'Editar ' + item().nome" (click)="editar.emit()">Editar</button>
-      <button type="button" class="botao texto-perigo" [attr.aria-label]="'Excluir ' + item().nome" (click)="excluir.emit()">Excluir</button>
+    <app-menu [rotulo]="'Mais ações de ' + item().nome">
+      <button type="button" role="menuitem" (click)="editar.emit(item())"><app-icone nome="editar" />Editar cadastro</button>
+      <button type="button" role="menuitem" class="perigo" (click)="cadastro.excluir(item())"><app-icone nome="excluir" />Excluir</button>
+    </app-menu>
+    <div class="base">
+      @if (entrada().itens.length > 1) {
+        <div class="niveis" role="group" [attr.aria-label]="'Nível de ' + entrada().nome">
+          @for (i of entrada().itens; track i.id) {
+            <button type="button" [attr.aria-pressed]="i.id === item().id" [class.com-preco]="i.valorVenda"
+              [title]="rotulo(i, entrada().itens) + (i.valorVenda ? ' (com preço)' : ' (sem preço)')" [attr.aria-label]="rotulo(i, entrada().itens)" (click)="escolhido.set(i.id)">
+              {{ i.nivel === amplificada ? 'Amp.' : rotulo(i, entrada().itens) === 'Nível único' ? 'Único' : i.nivel }}
+            </button>
+          }
+        </div>
+      }
+      @for (i of [item()]; track i.id) {
+        <app-campo-valor vazio="Definir preço" [rotulo]="'Preço de ' + i.nome" [valor]="i.valorVenda"
+          (confirmou)="salvarPreco(i, $event)" (keydown.enter)="$any($event.target).blur()" />
+      }
     </div>
   `,
-  host: { class: 'cartao item' },
+  host: { class: 'cartao ficha-item' },
 })
 export class CartaoItem {
-  readonly item = input.required<Item>();
-  readonly ver = output<void>();
-  readonly editar = output<void>();
-  readonly excluir = output<void>();
+  private readonly avisos = inject(Avisos);
+  protected readonly cadastro = inject(Cadastro);
+  readonly entrada = input.required<Entrada>();
+  readonly ver = output<Item>();
+  readonly editar = output<Item>();
   protected readonly amplificada = AMPLIFICADA;
-  protected readonly nivel = rotuloNivel;
+  protected readonly rotulo = rotuloVersao;
+
+  /** Nível à mostra. Continua o mesmo quando um preço é salvo; muda só se a busca apontar outro. */
+  protected readonly escolhido = linkedSignal<Entrada, number>({
+    source: this.entrada,
+    computation: (e, antes) =>
+      antes && antes.source.sugerido.id === e.sugerido.id && e.itens.some((i) => i.id === antes.value) ? antes.value : e.sugerido.id,
+  });
+  protected readonly item = computed(() => this.entrada().itens.find((i) => i.id === this.escolhido()) ?? this.entrada().sugerido);
+
+  protected async salvarPreco(item: Item, valor: number) {
+    if (valor === item.valorVenda) return;
+    if (await this.cadastro.definirPreco(item, valor)) {
+      this.avisos.mostrar(valor ? `Preço de ${item.nome} salvo.` : `${item.nome} ficou sem preço.`);
+    }
+  }
 }

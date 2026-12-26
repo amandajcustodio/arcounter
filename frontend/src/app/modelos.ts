@@ -20,7 +20,8 @@ export interface MaterialReceita {
 export interface Item {
   id: number;
   nome: string;
-  nomePt: string | null;
+  /** Nome original no jogo; também serve para a busca. */
+  nomeEn: string | null;
   categoria: Categoria;
   subcategoria: string | null;
   descricao: string;
@@ -46,6 +47,7 @@ export interface Item {
 export interface Upgrade {
   id: string;
   nome: string;
+  nomeEn: string;
   descricao: string;
   efeitos: string[];
   pesquisa: string | null;
@@ -221,7 +223,28 @@ export const ROTULO_SLOT: Record<string, string> = {
   Stock: 'Coronha',
 };
 
+export const ROTULO_RARIDADE: Record<string, string> = {
+  Common: 'Comum',
+  Uncommon: 'Incomum',
+  Rare: 'Raro',
+  Epic: 'Épico',
+  Legendary: 'Lendário',
+  Amplified: 'Amplificado',
+};
+
+/** Prazo de entrega em palavras: "hoje", "em 3 dias", "atrasada há 2 dias". */
+export function prazo(ordem: Ordem): string {
+  const dias = Math.round((Date.parse(ordem.dataPrevista) - Date.parse(diaLocal())) / 86_400_000);
+  if (['concluida', 'cancelada'].includes(ordem.status)) return '';
+  if (dias < 0) return `atrasada há ${-dias} ${dias === -1 ? 'dia' : 'dias'}`;
+  return dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`;
+}
+
 export const rotuloNivel = (nivel: number) => (nivel === AMPLIFICADA ? 'Amplificada' : `Nível ${nivel}`);
+
+/** Nível de um item, sabendo quais outros a mesma arma tem. */
+export const rotuloVersao = (item: Item, versoes: Item[]) =>
+  item.nivel !== AMPLIFICADA && !versoes.some((v) => v !== item && v.nivel !== AMPLIFICADA) ? 'Nível único' : rotuloNivel(item.nivel!);
 
 /** Sem acentos e em minúsculas, para as buscas. */
 export const normalizar = (texto: string) =>
