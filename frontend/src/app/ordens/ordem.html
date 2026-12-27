@@ -15,9 +15,10 @@
           <button type="button" class="link" (click)="abrirDatas(o)">Mudar datas</button>
         </p>
       </div>
+      <p class="total-ordem"><span>Total da ordem</span><strong>{{ r.valorTotal | reais }}</strong></p>
       <div class="acoes">
         <button type="button" class="botao adicionar" [disabled]="!cadastro.itens()" (click)="escolhendo.set(true)"><app-icone nome="adicionar" />Adicionar itens</button>
-        <button type="button" class="botao" [class.primario]="aberta()" [disabled]="!r.total" (click)="acompanhando.set(true)"><app-icone nome="fabricar" />{{ aberta() ? 'Fabricar' : 'Fabricação' }}</button>
+        <button type="button" class="botao" [disabled]="!r.total" (click)="imprimindo.set(true)"><app-icone nome="imprimir" />Imprimir ou PDF</button>
         <app-menu rotulo="Mais ações da ordem">
           <button type="button" role="menuitem" (click)="abrirDatas(o)"><app-icone nome="calendario" />Mudar datas</button>
           <button type="button" role="menuitem" class="perigo" (click)="excluirOrdem(o)"><app-icone nome="excluir" />Excluir ordem</button>
@@ -77,10 +78,10 @@
                 <button type="button" class="link" [disabled]="!cadastro.itens()" (click)="linhaEmEdicao.set(l)">Definir preço</button>
               }
             </div>
-            <app-menu [rotulo]="'Mais ações de ' + l.nome">
-              <button type="button" role="menuitem" [disabled]="!cadastro.itens()" (click)="linhaEmEdicao.set(l)"><app-icone nome="editar" />Editar item</button>
-              <button type="button" role="menuitem" class="perigo" (click)="removerLinha(l)"><app-icone nome="excluir" />Remover da ordem</button>
-            </app-menu>
+            <div class="icones">
+              <button type="button" class="botao so-icone" title="Editar item" [attr.aria-label]="'Editar ' + l.nome" [disabled]="!cadastro.itens()" (click)="linhaEmEdicao.set(l)"><app-icone nome="editar" /></button>
+              <button type="button" class="botao so-icone apagar" title="Remover da ordem" [attr.aria-label]="'Remover ' + l.nome + ' da ordem'" (click)="removerLinha(l)"><app-icone nome="excluir" /></button>
+            </div>
           </div>
           <details>
             <summary>Materiais e valores</summary>
@@ -184,9 +185,17 @@
     </app-janela>
   }
 
-  @if (acompanhando()) {
-    <app-acompanhamento [ordem]="o" [ocupado]="ocupado()" (fechou)="acompanhando.set(false)" (concluir)="concluir($event.linha, $event.concluidos)" />
+  @if (imprimindo()) {
+    <app-janela titulo="Imprimir ou salvar em PDF" (fechou)="imprimindo.set(false)">
+      <label class="marcar">
+        <input type="checkbox" [checked]="comMateriais()" (change)="comMateriais.set($any($event.target).checked)" />
+        Incluir o total de materiais
+      </label>
+      <p class="ajuda dica">Para gerar o arquivo, escolha "Salvar como PDF" no lugar da impressora, na janela que vai abrir.</p>
+      <div class="rodape-janela"><button type="button" class="botao primario" (click)="imprimir()"><app-icone nome="imprimir" />Continuar</button></div>
+    </app-janela>
   }
+  <app-folha-ordem [ordem]="o" [materiais]="comMateriais()" />
 } @else {
   <p class="vazio">Carregando a ordem…</p>
 }

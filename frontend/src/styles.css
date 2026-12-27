@@ -97,6 +97,8 @@ section.cartao { margin-bottom: 1.25rem; }
 .botao.perigo { color: #260a05; background: var(--vermelho); border-color: var(--vermelho); }
 .botao.so-icone { width: 2.6rem; padding: 0; color: var(--apagado); border-color: transparent; }
 .botao.so-icone:hover { color: var(--texto); }
+.botao.so-icone.apagar:hover { color: var(--vermelho); }
+.icones { display: flex; }
 .botao:disabled { opacity: 0.45; cursor: default; }
 .link { padding: 0.25rem 0; font: inherit; color: var(--ciano); text-align: left; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; cursor: pointer; }
 .link.perigo { color: var(--vermelho); }
@@ -168,12 +170,13 @@ progress::-moz-progress-bar { background: var(--cor); }
 .mais-itens { display: flex; margin: 1.5rem auto 0; }
 .grade-itens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); gap: 0.75rem; }
 .grade-itens > li { display: grid; }
-.ficha-item { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: 0.6rem 1rem; padding: 1rem; }
-.ficha-item .abrir { grid-row: 1 / 3; align-self: start; padding: 0; background: none; border: 0; cursor: pointer; }
+.ficha-item { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 0.6rem 1rem; padding: 1rem; }
+.ficha-item .abrir { grid-area: 1 / 1 / 3 / 2; align-self: start; padding: 0; background: none; border: 0; cursor: pointer; }
 .ficha-item .abrir app-foto-item { width: 6.5rem; }
 .ficha-item h3 { font: 600 1.3rem/1.15 var(--titulo); overflow-wrap: anywhere; }
-.ficha-item app-menu { margin: -0.5rem -0.5rem 0 0; }
-.ficha-item .base { display: grid; grid-column: 2 / 4; align-self: end; gap: 0.6rem; }
+.ficha-item .icones { grid-area: 3 / 1; justify-content: space-between; }
+.ficha-item .icones .botao { width: 2.1rem; }
+.ficha-item .base { display: grid; grid-area: 2 / 2 / 4 / 3; align-self: end; gap: 0.6rem; }
 .ficha-item .niveis { flex-wrap: nowrap; }
 .ficha-item .niveis button { flex: 1; min-width: 0; min-height: 2rem; padding: 0; font-size: 0.95rem; }
 .ficha-item .niveis .com-preco::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; background: var(--verde); border-radius: 50%; }
@@ -244,6 +247,10 @@ dialog .vitrine button { background: var(--painel-alto); }
 .escolhido .rotulo { margin-top: 0.75rem; }
 
 /* Ordem aberta */
+.cabecalho .total-ordem { margin: 0 0 0 auto; padding-right: 0.75rem; text-align: right; }
+.total-ordem span { display: block; color: var(--apagado); }
+.total-ordem strong { font: 600 2.75rem/1 var(--titulo); white-space: nowrap; }
+.dica { margin-top: 0.75rem; }
 .titulo-ordem { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
 .datas-ordem { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; }
 .lembrete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1rem; padding: 0.75rem 1.25rem; border: 1px solid var(--verde); border-radius: 12px; }
@@ -334,6 +341,9 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
 .receita span { flex: 1; }
 .receita + app-seletor { margin-top: 0.5rem; }
 .rendimento { margin-top: 1rem; }
+.etapas > div { padding: 0.35rem 0; }
+.etapas dt { font-weight: 600; }
+.etapas dd { margin: 0; color: var(--apagado); }
 
 .aviso-area { position: fixed; inset: auto 0 calc(1.25rem + var(--barra-baixo)); width: max-content; max-width: calc(100vw - 2rem); margin: 0 auto; padding: 0; color: inherit; background: none; border: 0; pointer-events: none; }
 .aviso { padding: 0.75rem 1.25rem; font-weight: 600; color: #0b1f12; background: var(--verde); border-radius: var(--raio); box-shadow: var(--sombra); }
@@ -343,7 +353,7 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .linha { grid-template-columns: 5.5rem minmax(0, 1fr) auto auto; }
   .linha > app-foto-item { grid-row: 1; }
   .linha > .precos { grid-area: 1 / 3; }
-  .linha > app-menu { grid-area: 1 / 4; }
+  .linha > .icones { grid-area: 1 / 4; }
   .linha > .coluna { grid-row: 2; grid-column: 1 / 3; }
   .linha > .coluna + .coluna { grid-column: 3 / 5; }
   .ordem { grid-template-columns: 9rem minmax(0, 1fr) auto; }
@@ -366,8 +376,8 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .topo { position: static; padding: 0.4rem 1rem; }
   .topo nav { position: fixed; z-index: 5; inset: auto 0 0; justify-content: space-around; height: var(--barra-baixo); background: var(--painel); border-top: 1px solid var(--borda); }
   .topo nav a { flex: 1; flex-direction: column; justify-content: center; gap: 0.1rem; min-height: 0; padding: 0; font-size: 0.9rem; }
-  .cabecalho .acoes { width: 100%; }
-  .cabecalho .acoes .botao:not(.so-icone) { flex: 1 1 auto; padding: 0 0.6rem; white-space: normal; }
+  .cabecalho .acoes { flex-wrap: wrap; width: 100%; }
+  .cabecalho .acoes .botao:not(.so-icone) { flex: 1 1 auto; padding: 0 0.6rem; }
   .abas button { padding: 0 0.75rem; }
   .filtros > app-seletor { flex: 1 1 9rem; }
   .vitrine { grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.5rem; }
@@ -378,7 +388,8 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .ordem > * { grid-column: 1 / -1; }
   .ordem dl { grid-column: 1 / -1; }
   .linha { grid-template-columns: 4rem minmax(0, 1fr) auto; gap: 0.75rem 1rem; }
-  .linha > app-menu { grid-area: 1 / 3; }
+  .linha > .icones { grid-area: 1 / 3; }
+  .cabecalho .total-ordem { width: 100%; padding: 0; text-align: left; }
   .linha > .precos { grid-area: auto; grid-column: 1 / -1; display: flex; align-items: baseline; gap: 0.5rem; text-align: left; }
   .linha > .coluna, .linha > .coluna + .coluna { grid-row: auto; grid-column: 1 / -1; }
   .linha > .coluna .botao { width: 100%; }
@@ -392,4 +403,13 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
 }
 @media (prefers-reduced-motion: reduce) {
   progress::-webkit-progress-value, .painel { transition: none; }
+}
+
+/* Na impressão da ordem, sai só a folha (ordens/folha-ordem.ts), em preto no branco. */
+@media print {
+  body:has(app-folha-ordem) {
+    color: #000; background: #fff;
+    .topo, .creditos, .aviso-area, dialog, app-ordem > :not(app-folha-ordem) { display: none !important; }
+    main { max-width: none; min-height: 0; padding: 0; }
+  }
 }

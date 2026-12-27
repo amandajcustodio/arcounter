@@ -45,10 +45,13 @@ export class Upgrades {
 
   protected readonly armas = computed(() => {
     const palavras = normalizar(this.busca().trim()).split(/\s+/);
+    const doJogo = (this.cadastro.itens() ?? []).filter((i) => i.arma && i.jogoId);
+    const ocultas = new Set(doJogo.map((i) => i.arma));
+    for (const i of doJogo) if (!i.oculto) ocultas.delete(i.arma);
     return (this.cadastro.catalogo()?.armas ?? [])
       .filter((a) => {
         const alvo = normalizar(`${a.nome} ${a.tipo} ${a.upgrades.map((u) => `${u.nome} ${u.nomeEn}`).join(' ')}`);
-        return a.upgrades.length && palavras.every((p) => alvo.includes(p));
+        return a.upgrades.length && !ocultas.has(a.id) && palavras.every((p) => alvo.includes(p));
       })
       .map((arma) => ({ arma, foto: this.cadastro.itens()?.find((i) => i.arma === arma.id && i.jogoId)?.foto ?? null }));
   });

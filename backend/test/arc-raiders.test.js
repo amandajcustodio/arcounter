@@ -237,6 +237,96 @@ test('item usado em receita não é excluído, e material não pode ser ele mesm
   await recusa(api('PUT', `/itens/${wires}`, { composicao: [{ itemId: wires, quantidade: 1 }] }), /dele mesmo/);
 });
 
+test('ocultos: a sincronização não mostra de novo, e um nível novo de arma oculta entra oculto', async () => {
+  const ferros = itens.filter((i) => i.arma === 'ferro' && i.jogoId);
+  const r = await api('PUT', '/itens/ocultos', { ids: ferros.map((i) => i.id), oculto: true });
+  assert.deepEqual([r.status, r.corpo.length, r.corpo.every((i) => i.oculto)], [200, ferros.length, true]);
+  const alterado = structuredClone(catalogo);
+  const novo = (jogoId, nome, arma) => ({ ...alterado.itens.find((i) => i.jogoId === `arma-${arma}-1`), jogoId, nome, nomeEn: nome, nomePt: null, composicao: [] });
+  alterado.itens.push(novo('arma-ferro-9', 'Ferro teste', 'ferro'), novo('arma-kettle-9', 'Kettle teste', 'kettle'));
+  await importarCatalogo(db, alterado);
+  const ocultos = (await api('GET', '/itens')).corpo.filter((i) => i.oculto);
+  assert.deepEqual(ocultos.map((i) => i.jogoId).sort(), [...ferros.map((i) => i.jogoId), 'arma-ferro-9'].sort());
+  await recusa(api('PUT', '/itens/ocultos', { ids: ['x'], oculto: true }), /Confira/);
+  await api('PUT', '/itens/ocultos', { ids: ocultos.map((i) => i.id), oculto: false });
+  await db.consultar(`DELETE FROM itens WHERE jogo_id IN ('arma-ferro-9', 'arma-kettle-9')`);
+});
+
+test('backup: feito antes de sincronizar, e voltar a ele desfaz o catálogo sem mexer nas ordens', async () => {
+  const oleo = id('Oil');
+  await api('PUT', `/itens/${oleo}`, { valorVenda: 777 });
+  const original = (await api('GET', '/itens')).corpo;
+  const alterado = structuredClone(catalogo);
+  const modelo = alterado.itens.find((i) => i.nome === 'Wires');
+  const novo = (jogoId, composicao = []) => ({ ...modelo, jogoId, nome: jogoId, nomeEn: jogoId, nomePt: null, composicao });
+  alterado.itens.find((i) => i.nome === 'Oil').raridade = 'Quebrada';
+  alterado.itens.push(novo('material-novo'), novo('usado', [{ jogoId: 'material-novo', nome: 'material-novo', quantidade: 2 }]), novo('sem-uso'));
+  await importarCatalogo(db, alterado);
+  const [{ id: backup, motivo }] = (await api('GET', '/backups')).corpo;
+  assert.equal(motivo, 'Antes de buscar novidades');
+
+  const agora = (await api('GET', '/itens')).corpo;
+  const por = (jogoId) => agora.find((i) => i.jogoId === jogoId);
+  const meu = (await api('POST', '/itens', { nome: 'Cadastrado depois', categoria: 'Itens', valorVenda: 5 })).corpo;
+  const ordem = await novaOrdem([{ itemId: por('usado').id, quantidade: 3 }, { itemId: oleo, quantidade: 1 }]);
+  await api('PUT', `/itens/${oleo}`, { valorVenda: 1 });
+  const semUso = original.find((i) => i.nomeEn === 'Abyss (Outfit)') ?? original.find((i) => i.subcategoria?.startsWith('Cosmético'));
+  assert.equal((await api('DELETE', `/itens/${semUso.id}`)).status, 204);
+
+  const volta = await api('POST', `/backups/${backup}/restaurar`);
+  assert.deepEqual([volta.status, volta.corpo], [200, { removidos: 1 }]);
+  const depois = (await api('GET', '/itens')).corpo;
+  const extras = [por('usado').id, por('material-novo').id, meu.id];
+  assert.deepEqual(depois.filter((i) => !extras.includes(i.id)), original);
+  assert.equal(depois.length, original.length + extras.length);
+  assert.deepEqual((await api('GET', `/ordens/${ordem.id}`)).corpo.itens.map((l) => [l.nome, l.valorBase]), ordem.itens.map((l) => [l.nome, l.valorBase]));
+
+  // Voltar também é desfeito, e o que saiu entra de novo na próxima sincronização.
+  assert.equal((await api('GET', '/backups')).corpo[0].motivo, 'Antes de voltar a um backup');
+  await importarCatalogo(db, alterado);
+  assert.ok((await api('GET', '/itens')).corpo.some((i) => i.jogoId === 'sem-uso'));
+  const maisNovo = (await api('GET', '/backups')).corpo.find((b) => b.motivo === 'Antes de voltar a um backup');
+  assert.equal((await api('POST', `/backups/${maisNovo.id}/restaurar`)).status, 200);
+  assert.equal((await api('GET', `/itens/${oleo}`)).corpo.valorVenda, 1);
+});
+
+test('backup: voltar mantendo preços e ocultos desfaz só o resto', async () => {
+  const [oleo, fios, traje] = [id('Oil'), id('Wires'), itens.findLast((i) => i.subcategoria?.startsWith('Cosmético')).id];
+  const upgrade = (valor) => api('PUT', '/catalogo/upgrades', { arma: 'il-toro', upgrade: 'slug-rounds', valor });
+  const valorUpgrade = async () => (await api('GET', '/catalogo')).corpo.armas.find((a) => a.id === 'il-toro').upgrades.find((u) => u.id === 'slug-rounds').valor;
+  const ver = async (i) => { const { valorVenda, oculto, descricao } = (await api('GET', `/itens/${i}`)).corpo; return [valorVenda, oculto, descricao]; };
+  await api('PUT', `/itens/${oleo}`, { valorVenda: 100, descricao: 'antes' });
+  await api('PUT', `/itens/${traje}`, { valorVenda: 300 });
+  await upgrade(10);
+  const [{ id: backup }] = (await api('POST', '/backups')).corpo;
+
+  await api('PUT', `/itens/${oleo}`, { valorVenda: 200, descricao: 'depois' });
+  await api('PUT', '/itens/ocultos', { ids: [oleo, fios], oculto: true });
+  await upgrade(20);
+  assert.equal((await api('DELETE', `/itens/${traje}`)).status, 204);
+
+  assert.equal((await api('POST', `/backups/${backup}/restaurar`, { manterPrecos: true })).status, 200);
+  assert.deepEqual(await ver(oleo), [200, true, 'antes']);
+  assert.equal((await ver(fios))[1], true);
+  assert.equal((await ver(traje))[0], 300, 'item excluído volta com o preço do backup');
+  assert.equal(await valorUpgrade(), 20);
+
+  assert.equal((await api('POST', `/backups/${backup}/restaurar`, { manterPrecos: false })).status, 200);
+  assert.deepEqual(await ver(oleo), [100, false, 'antes']);
+  assert.equal(await valorUpgrade(), 10);
+});
+
+test('backup: guarda só os 10 últimos, não apaga o que está sendo usado e dá para baixar', async () => {
+  for (let n = 0; n < 11; n++) assert.equal((await api('POST', '/backups')).status, 201);
+  const lista = (await api('GET', '/backups')).corpo;
+  assert.equal(lista.length, 10);
+  assert.equal((await api('POST', `/backups/${lista.at(-1).id}/restaurar`)).status, 200);
+  const arquivo = (await api('GET', `/backups/${lista.at(-1).id}`)).corpo;
+  assert.equal(arquivo.dados.itens.length, lista.at(-1).itens);
+  assert.ok(arquivo.dados.ordens.length);
+  assert.equal((await api('GET', '/backups/999999')).status, 404);
+});
+
 test('fontes fora do ar: o cadastro continua como está', async () => {
   const antes = (await api('GET', '/itens')).corpo.length;
   await db.consultar(`UPDATE catalogo SET sincronizado_em = '2020-01-01T00:00:00.000Z'`);

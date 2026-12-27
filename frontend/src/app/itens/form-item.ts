@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
@@ -8,7 +9,9 @@ import { Opcao, Seletor } from '../comum/seletor';
 import {
   AMPLIFICADA, ATTACHMENT, CATEGORIAS, Categoria, Catalogo, Enquadramento, Item, MaterialReceita, ROTULO_SLOT, rotuloNivel,
 } from '../modelos';
+import { Etapa, etapasDaReceita, somarEtapas } from './cadeia';
 import { ConfigArma, Configuracao } from './config-arma';
+import { FotoItem } from './foto-item';
 import { Recorte } from './recorte';
 
 const FORA_DO_CATALOGO = '';
@@ -16,7 +19,7 @@ const FORA_DO_CATALOGO = '';
 /** Cadastro e edição de qualquer item. A categoria decide quais campos aparecem. */
 @Component({
   selector: 'app-form-item',
-  imports: [Janela, Seletor, CampoValor, Recorte, ConfigArma, ReaisPipe],
+  imports: [Janela, Seletor, CampoValor, Recorte, ConfigArma, ReaisPipe, FotoItem, DecimalPipe],
   templateUrl: './form-item.html',
 })
 export class FormItem implements OnInit {
@@ -105,6 +108,18 @@ export class FormItem implements OnInit {
         enquadramento: i.enquadramento,
       }));
   });
+  private readonly porId = computed(() => new Map(this.itens().map((i) => [i.id, i])));
+  /** Um passo por nível da arma, do primeiro até este, com a receita que está no formulário. */
+  protected readonly etapas = computed(() => {
+    const id = this.item()?.id;
+    return etapasDaReceita(this.porId(), this.nome() || 'Este item', this.composicao(), id ? [id] : []);
+  });
+  protected readonly materiaisTotais = computed(() =>
+    somarEtapas(this.etapas()).map((m) => {
+      const item = this.porId().get(m.itemId ?? -1);
+      return { ...m, foto: item?.foto ?? null, enquadramento: item?.enquadramento ?? null };
+    }),
+  );
   protected readonly valorComConfiguracao = computed(() => {
     const { attachments, upgrades } = this.config();
     const dosAttachments = this.itens().filter((i) => attachments.includes(i.id)).map((i) => i.valorVenda);
@@ -185,6 +200,10 @@ export class FormItem implements OnInit {
 
   protected tirarMaterial(indice: number) {
     this.composicao.update((c) => c.filter((_, i) => i !== indice));
+  }
+
+  protected gastos(etapa: Etapa) {
+    return etapa.materiais.map((m) => `${m.quantidade}x ${m.nome}`).join(', ') || 'Sem receita';
   }
 
   protected escolherFoto(campo: HTMLInputElement) {

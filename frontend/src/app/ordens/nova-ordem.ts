@@ -4,7 +4,6 @@ import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
 import { Icone } from '../comum/icone';
-import { Menu } from '../comum/menu';
 import { Passos } from '../comum/passos';
 import { ReaisPipe } from '../comum/reais';
 import { Cadastro } from '../itens/cadastro';
@@ -17,7 +16,7 @@ import { Rascunho, linhaSimples } from './rascunho';
 
 @Component({
   selector: 'app-nova-ordem',
-  imports: [RouterLink, DecimalPipe, ReaisPipe, FotoItem, FormLinha, EscolherItem, Passos, Menu, Icone],
+  imports: [RouterLink, DecimalPipe, ReaisPipe, FotoItem, FormLinha, EscolherItem, Passos, Icone],
   template: `
     <a routerLink="/ordens" class="voltar"><app-icone nome="voltar" />Ordens</a>
     <div class="cabecalho">
@@ -25,6 +24,7 @@ import { Rascunho, linhaSimples } from './rascunho';
         <h1>Nova ordem</h1>
         <p class="apagado">Clique nos itens para colocar na ordem. Nas armas, você escolhe nível, attachments e upgrades.</p>
       </div>
+      <p class="total-ordem"><span>Total da ordem</span><strong>{{ valorTotal() | reais }}</strong></p>
     </div>
 
     @if (cadastro.itens(); as itens) {
@@ -43,10 +43,10 @@ import { Rascunho, linhaSimples } from './rascunho';
                     @if (l.config.length) { <p class="tipo">{{ l.config.join(', ') }}</p> }
                     @if (l.linha.observacao) { <p class="tipo">“{{ l.linha.observacao }}”</p> }
                   </div>
-                  <app-menu [rotulo]="'Mais ações de ' + l.item.nome">
-                    <button type="button" role="menuitem" (click)="editando.set(l.chave)"><app-icone nome="editar" />Editar</button>
-                    <button type="button" role="menuitem" class="perigo" (click)="rascunho.remover(l.chave)"><app-icone nome="excluir" />Remover</button>
-                  </app-menu>
+                  <div class="icones">
+                    <button type="button" class="botao so-icone" title="Editar" [attr.aria-label]="'Editar ' + l.item.nome" (click)="editando.set(l.chave)"><app-icone nome="editar" /></button>
+                    <button type="button" class="botao so-icone apagar" title="Remover" [attr.aria-label]="'Remover ' + l.item.nome" (click)="rascunho.remover(l.chave)"><app-icone nome="excluir" /></button>
+                  </div>
                   <app-passos [rotulo]="'Quantidade de ' + l.item.nome" [valor]="l.linha.quantidade" (mudou)="rascunho.mudar(l.chave, comQuantidade(l.linha, $event))" />
                   @if (l.unitario) {
                     <strong class="preco">{{ l.total | reais }}</strong>

@@ -2,7 +2,6 @@ import { Component, computed, inject, input, linkedSignal, output } from '@angul
 import { Avisos } from '../avisos';
 import { CampoValor } from '../comum/campo-valor';
 import { Icone } from '../comum/icone';
-import { Menu } from '../comum/menu';
 import { AMPLIFICADA, Item, rotuloVersao } from '../modelos';
 import { Cadastro } from './cadastro';
 import { FotoItem } from './foto-item';
@@ -11,7 +10,7 @@ import { Entrada } from './vitrine';
 /** Ficha do catálogo. Uma arma mostra todos os níveis em uma ficha só; o preço é editado aqui mesmo. */
 @Component({
   selector: 'app-cartao-item',
-  imports: [FotoItem, CampoValor, Menu, Icone],
+  imports: [FotoItem, CampoValor, Icone],
   template: `
     <button type="button" class="abrir" tabindex="-1" aria-hidden="true" (click)="ver.emit(item())">
       <app-foto-item [foto]="item().foto" [nome]="item().nome" [enquadramento]="item().enquadramento" [raridade]="item().raridade" />
@@ -23,10 +22,12 @@ import { Entrada } from './vitrine';
         <p class="tipo">{{ item().upgrades.length }} {{ item().upgrades.length === 1 ? 'upgrade' : 'upgrades' }}</p>
       }
     </div>
-    <app-menu [rotulo]="'Mais ações de ' + item().nome">
-      <button type="button" role="menuitem" (click)="editar.emit(item())"><app-icone nome="editar" />Editar cadastro</button>
-      <button type="button" role="menuitem" class="perigo" (click)="cadastro.excluir(item())"><app-icone nome="excluir" />Excluir</button>
-    </app-menu>
+    <div class="icones">
+      <button type="button" class="botao so-icone" title="Editar" [attr.aria-label]="'Editar ' + item().nome" (click)="editar.emit(item())"><app-icone nome="editar" /></button>
+      <button type="button" class="botao so-icone" [title]="item().oculto ? 'Mostrar no catálogo' : 'Ocultar'" [attr.aria-label]="(item().oculto ? 'Mostrar ' : 'Ocultar ') + entrada().nome"
+        (click)="cadastro.ocultar(entrada().itens, entrada().nome, !item().oculto)"><app-icone [nome]="item().oculto ? 'mostrar' : 'ocultar'" /></button>
+      <button type="button" class="botao so-icone apagar" title="Excluir" [attr.aria-label]="'Excluir ' + item().nome" (click)="cadastro.excluir(item())"><app-icone nome="excluir" /></button>
+    </div>
     <div class="base">
       @if (entrada().itens.length > 1) {
         <div class="niveis" role="group" [attr.aria-label]="'Nível de ' + entrada().nome">

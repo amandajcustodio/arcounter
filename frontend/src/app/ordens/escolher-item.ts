@@ -51,7 +51,7 @@ export class EscolherItem {
   protected readonly busca = signal('');
   protected readonly aba = signal<Aba>('armas');
   private readonly encontradas = computed(() =>
-    montarEntradas(this.cadastro.itens() ?? [], this.cadastro.catalogo()?.armas ?? [], this.busca()),
+    montarEntradas((this.cadastro.itens() ?? []).filter((i) => !i.oculto), this.cadastro.catalogo()?.armas ?? [], this.busca()),
   );
   protected readonly abas = computed(() => ABAS.map((a) => ({ ...a, total: this.encontradas()[a.id].length })));
   protected readonly atual = computed(() => abaComResultado(this.encontradas(), this.aba()));

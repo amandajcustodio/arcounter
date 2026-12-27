@@ -42,6 +42,16 @@ export interface Item {
   slot: string | null;
   armas: string[] | null;
   jogoId: string | null;
+  /** Fora do catálogo e da escolha de itens; continua nas ordens e receitas em que já está. */
+  oculto: boolean;
+}
+
+export interface Backup {
+  id: number;
+  /** Data e hora em ISO (UTC). */
+  criadoEm: string;
+  motivo: string;
+  itens: number;
 }
 
 export interface Upgrade {

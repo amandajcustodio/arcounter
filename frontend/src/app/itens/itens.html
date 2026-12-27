@@ -7,11 +7,12 @@
     </p>
   </div>
   <div class="acoes">
+    <button type="button" class="botao" (click)="vendoBackups.set(true)"><app-icone nome="backup" />Backups</button>
     <button type="button" class="botao" [disabled]="sincronizando()" (click)="sincronizar()">
       <app-icone nome="sincronizar" />{{ sincronizando() ? 'Buscando…' : 'Buscar novidades' }}
     </button>
     <button type="button" class="botao primario" [disabled]="!cadastro.catalogo()" (click)="formulario.set({ item: null })">
-      <app-icone nome="adicionar" />{{ atual() === 'attachments' && !nosUpgrades() ? 'Cadastrar attachment' : 'Cadastrar item' }}
+      <app-icone nome="adicionar" />{{ novoAttachment() ? 'Cadastrar attachment' : 'Cadastrar item' }}
     </button>
   </div>
 </div>
@@ -22,7 +23,7 @@
 
   <div class="abas" role="group" aria-label="Seção do catálogo">
     @for (a of abas(); track a.id) {
-      <button type="button" [attr.aria-pressed]="nosUpgrades() ? a.id === 'upgrades' : a.id === atual()" (click)="trocarAba(a.id)">
+      <button type="button" [attr.aria-pressed]="a.id === (nosUpgrades() ? 'upgrades' : nosOcultos() ? 'ocultos' : atual())" (click)="trocarAba(a.id)">
         {{ a.nome }} @if (a.total !== null) { <span>{{ a.total | number }}</span> }
       </button>
     }
@@ -31,6 +32,13 @@
   @if (nosUpgrades()) {
     <app-upgrades [busca]="busca()" />
   } @else {
+    @if (nosOcultos() && totalOcultos()) {
+      <div class="abas" role="group" aria-label="Seção dos ocultos">
+        @for (a of abasOcultos(); track a.id) {
+          <button type="button" [attr.aria-pressed]="a.id === atual()" (click)="limparFiltros(); grupoOculto.set(a.id)">{{ a.nome }} <span>{{ a.total | number }}</span></button>
+        }
+      </div>
+    }
     <div class="filtros">
       @if (subcategorias().length > 2) {
         <app-seletor [rotulo]="atual() === 'attachments' ? 'Encaixe' : 'Tipo'" [opcoes]="subcategorias()" [valor]="subcategoria()" (mudou)="subcategoria.set($event)" />
@@ -50,7 +58,7 @@
         <li><app-cartao-item [entrada]="e" (ver)="detalhe.set($event)" (editar)="formulario.set({ item: $event })" /></li>
       } @empty {
         <li class="vazio">
-          @if (busca()) { Nada encontrado para "{{ busca() }}". } @else { Nada com esses filtros. }
+          @if (nosOcultos() && !busca() && !totalOcultos()) { Nenhum item oculto. No catálogo, use o ícone de olho riscado para tirar das listas o que você não vende. } @else if (busca()) { Nada encontrado para "{{ busca() }}". } @else { Nada com esses filtros. }
         </li>
       }
     </ul>
@@ -66,12 +74,13 @@
         <ul>@for (a of catalogo.avisos; track a) { <li>{{ a }}</li> }</ul>
       </details>
     }
+    @if (vendoBackups()) { <app-backups (fechou)="vendoBackups.set(false)" /> }
     @if (detalhe(); as item) {
       <app-detalhe-item [item]="item" [itens]="todos" [catalogo]="catalogo" (fechou)="detalhe.set(null)"
         (editar)="detalhe.set(null); formulario.set({ item })" />
     }
     @if (formulario(); as f) {
-      <app-form-item [item]="f.item" [novoAttachment]="!f.item && atual() === 'attachments' && !nosUpgrades()" [itens]="todos" [catalogo]="catalogo"
+      <app-form-item [item]="f.item" [novoAttachment]="!f.item && novoAttachment()" [itens]="todos" [catalogo]="catalogo"
         (salvo)="aoSalvar($event)" (fechou)="formulario.set(null)" />
     }
   }

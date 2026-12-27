@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Catalogo, Item, NovaLinha, Ordem, Painel, Parte, Status } from './modelos';
+import { Backup, Catalogo, Item, NovaLinha, Ordem, Painel, Parte, Status } from './modelos';
 
 type Datas = Pick<Ordem, 'dataCriacao' | 'dataPrevista'>;
 
@@ -15,6 +15,12 @@ export class Api {
   /** Só o preço; o resto do cadastro fica como está. */
   editarPreco = (id: number, valorVenda: number) => this.put<Item>(`/itens/${id}`, { valorVenda });
   excluirItem = (id: number) => this.delete<void>(`/itens/${id}`);
+
+  ocultarItens = (ids: number[], oculto: boolean) => this.put<Item[]>('/itens/ocultos', { ids, oculto });
+
+  listarBackups = () => this.get<Backup[]>('/backups');
+  criarBackup = () => this.post<Backup[]>('/backups', {});
+  restaurarBackup = (id: number, manterPrecos: boolean) => this.post<{ removidos: number }>(`/backups/${id}/restaurar`, { manterPrecos });
 
   materiaisDoItem = (id: number) => this.get<Parte[]>(`/itens/${id}/materiais`);
 

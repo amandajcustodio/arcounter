@@ -89,7 +89,23 @@
         <textarea id="descricao" rows="3" maxlength="2000" [value]="descricao()" (input)="descricao.set($any($event.target).value)"></textarea>
       </div>
       <details [open]="composicao().length > 0">
-        <summary>Materiais para fabricar <span class="apagado">{{ composicao().length || 'nenhum' }}</span></summary>
+        <summary>Materiais para fabricar <span class="apagado">{{ (etapas().length > 1 ? materiaisTotais() : composicao()).length || 'nenhum' }}</span></summary>
+        @if (etapas().length > 1) {
+          <h3>Total para fabricar do zero</h3>
+          <ul class="subitens">
+            @for (m of materiaisTotais(); track m.itemId ?? m.nome) {
+              <li><app-foto-item [foto]="m.foto" [nome]="m.nome" [enquadramento]="m.enquadramento" /><span><strong>{{ m.quantidade | number }}x</strong> {{ m.nome }}</span></li>
+            }
+          </ul>
+          <details>
+            <summary>Ver o que cada nível gasta</summary>
+            <dl class="etapas">
+              @for (e of etapas(); track $index) { <div><dt>{{ e.nome }}</dt><dd>{{ gastos(e) }}</dd></div> }
+            </dl>
+          </details>
+          <h3>Receita deste nível</h3>
+          <p class="ajuda">Você só edita o que é gasto para sair do nível anterior. A soma acima se ajusta sozinha.</p>
+        }
         <ul class="receita">
           @for (m of composicao(); track m.itemId ?? m.nome; let i = $index) {
             <li>

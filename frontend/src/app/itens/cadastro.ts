@@ -19,9 +19,10 @@ export class Cadastro {
     this.itens.set(itens);
   }
 
-  guardar(item: Item) {
+  guardar(...novos: Item[]) {
+    const ids = new Set(novos.map((i) => i.id));
     this.itens.update((lista) =>
-      [...(lista ?? []).filter((i) => i.id !== item.id), item].sort((a, b) =>
+      [...(lista ?? []).filter((i) => !ids.has(i.id)), ...novos].sort((a, b) =>
         a.nome.toLowerCase().localeCompare(b.nome.toLowerCase()),
       ),
     );
@@ -39,9 +40,16 @@ export class Cadastro {
     return !!resposta;
   }
 
+  async ocultar(itens: Item[], nome: string, oculto: boolean) {
+    const resposta = await this.avisos.tentar(this.api.ocultarItens(itens.map((i) => i.id), oculto));
+    if (!resposta) return;
+    this.guardar(...resposta.valor);
+    this.avisos.mostrar(oculto ? `${nome} foi para a aba Ocultos.` : `${nome} voltou ao catálogo.`);
+  }
+
   /** Pede confirmação, exclui e tira da lista. */
   async excluir(item: Item) {
-    if (!(await this.avisos.confirmar(`Excluir ${item.nome}?`, 'O item sai do cadastro de vez.'))) return;
+    if (!(await this.avisos.confirmar(`Excluir ${item.nome}?`, 'O item sai do cadastro de vez. Para só tirá-lo das listas, use Ocultar.'))) return;
     if (await this.avisos.tentar(this.api.excluirItem(item.id))) {
       this.itens.update((lista) => (lista ?? []).filter((i) => i.id !== item.id));
       this.avisos.mostrar('Item excluído.');

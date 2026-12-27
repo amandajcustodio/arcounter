@@ -32,7 +32,10 @@ A Embark não oferece uma API pública. O catálogo cruza três bases da comunid
 
 - No primeiro uso, o cadastro é preenchido com a cópia em `backend/src/catalogo/arc-raiders.json`.
 - O botão "Buscar novidades", no Catálogo, busca os dados atuais. Ele não troca os campos
-  que você editou nem traz de volta um item que você excluiu.
+  que você editou nem traz de volta um item que você excluiu ou ocultou.
+- Antes de cada atualização, um backup é guardado no banco (ficam os 10 mais recentes). Em "Backups", no Catálogo, dá para
+  voltar a um deles ou baixar o arquivo. Voltar recupera só o catálogo: as ordens não mudam, e as fotos ficam as atuais.
+  Os preços e ocultos atuais também ficam, a não ser que você desmarque essa opção.
 - Os nomes aparecem em português. Os oficiais vêm do ArcTracker; os que as fontes só têm em inglês (quase todos cosméticos
   e upgrades) estão em `backend/src/catalogo/traducoes.json`. Depois de mudar esse arquivo, aumente `VERSAO_TRADUCAO` em
   `traduzir.js` para o cadastro ser traduzido de novo. A busca também aceita o nome em inglês.
@@ -62,6 +65,8 @@ As tabelas são criadas sozinhas no primeiro acesso. Os dados online são separa
 - A quantidade entregue é a soma do histórico; editar ou excluir uma entrega recalcula o que falta.
 - Não dá para entregar mais do que falta, nem reduzir a quantidade pedida abaixo do que já foi entregue.
 - Um item que está em alguma ordem não pode ser excluído do cadastro.
+- Um item oculto sai do catálogo e da escolha de itens, mas continua nas ordens e receitas em que já está.
+  Uma arma é ocultada com todos os níveis.
 - Os valores ficam gravados na ordem quando o item é adicionado. Mudar o cadastro não altera ordens existentes;
   ao editar o item na ordem, dá para trazer os preços atuais do catálogo.
 - O valor de uma arma é o dela mais o dos attachments e upgrades escolhidos.

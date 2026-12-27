@@ -10,7 +10,7 @@ const { ErroHttp, texto, textoLivre, inteiro, centavos, lista, idDaRota } = requ
 const COLUNAS = `id, nome, nome_en AS "nomeEn", categoria, subcategoria, descricao, raridade,
   valor_venda::float8 AS "valorVenda", valor_jogo AS "valorJogo",
   COALESCE(foto, imagem_jogo) AS foto, foto IS NOT NULL AS "fotoPropria", enquadramento,
-  composicao, rendimento, arma, nivel, attachments, upgrades, slot, armas, jogo_id AS "jogoId"`;
+  composicao, rendimento, arma, nivel, attachments, upgrades, slot, armas, jogo_id AS "jogoId", oculto`;
 
 /** Campo do formulário -> coluna. Também é a lista do que a sincronização respeita quando editado. */
 const EDITAVEIS = {
@@ -210,6 +210,19 @@ function rotasItens(db, fotos) {
       [...parametros(dados), foto],
     );
     res.status(201).json(await ligarAoJogo(item));
+  });
+
+  /** Ocultar vale para a ficha inteira: uma arma vai com todos os níveis. */
+  rotas.put('/ocultos', async (req, res) => {
+    const ids = lista(req.body?.ids, 'os itens');
+    const { oculto } = req.body;
+    if (!ids.length || !ids.every(Number.isInteger) || typeof oculto !== 'boolean') throw new ErroHttp(400, 'Confira os itens.');
+    res.json(
+      await db.consultar(
+        `UPDATE itens SET oculto = $1 WHERE id IN (SELECT jsonb_array_elements_text($2::jsonb)::int) RETURNING ${COLUNAS}`,
+        [oculto, JSON.stringify(ids)],
+      ),
+    );
   });
 
   rotas.put('/:id', upload, async (req, res) => {

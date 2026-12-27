@@ -6,18 +6,19 @@ import { Avisos } from '../avisos';
 import { Icone } from '../comum/icone';
 import { Opcao, Seletor } from '../comum/seletor';
 import { Item, ROTULO_SLOT } from '../modelos';
+import { Backups } from './backups';
 import { Cadastro } from './cadastro';
 import { CartaoItem } from './cartao-item';
 import { DetalheItem } from './detalhe-item';
 import { FormItem } from './form-item';
 import { Upgrades } from './upgrades';
-import { ABAS, Aba, abaComResultado, abaDe, montarEntradas } from './vitrine';
+import { ABAS, Aba, Entrada, abaComResultado, abaDe, montarEntradas } from './vitrine';
 
 const PASSO = 60;
 
 @Component({
   selector: 'app-itens',
-  imports: [DatePipe, DecimalPipe, Seletor, Icone, CartaoItem, DetalheItem, FormItem, Upgrades],
+  imports: [DatePipe, DecimalPipe, Seletor, Icone, CartaoItem, DetalheItem, FormItem, Upgrades, Backups],
   templateUrl: './itens.html',
 })
 export class ItensPagina {
@@ -38,6 +39,8 @@ export class ItensPagina {
   /** Formulário aberto; item null = cadastro novo. */
   protected readonly formulario = signal<{ item: Item | null } | null>(null);
   protected readonly sincronizando = signal(false);
+  protected readonly vendoBackups = signal(false);
+  protected readonly grupoOculto = signal<Aba>('armas');
 
   protected readonly situacoesPreco: Opcao<string>[] = [
     { valor: '', rotulo: 'Com e sem preço' },
@@ -45,18 +48,27 @@ export class ItensPagina {
     { valor: 'sem', rotulo: 'Só sem preço' },
   ];
 
-  private readonly encontradas = computed(() =>
-    montarEntradas(this.cadastro.itens() ?? [], this.cadastro.catalogo()?.armas ?? [], this.busca()),
-  );
+  private readonly doCatalogo = computed(() => this.montar(false));
+  private readonly ocultas = computed(() => this.montar(true));
+  protected readonly nosOcultos = computed(() => this.aba() === 'ocultos');
+  private readonly encontradas = computed(() => (this.nosOcultos() ? this.ocultas() : this.doCatalogo()));
   protected readonly nosUpgrades = computed(() => this.aba() === 'upgrades');
   protected readonly atual = computed<Aba>(() => {
-    const pedida = ABAS.find((a) => a.id === this.aba())?.id ?? 'armas';
+    const pedida = this.nosOcultos() ? this.grupoOculto() : ABAS.find((a) => a.id === this.aba())?.id ?? 'armas';
     return abaComResultado(this.encontradas(), pedida);
   });
   protected readonly abas = computed(() => {
-    const abas = ABAS.map((a) => ({ ...a, total: this.encontradas()[a.id].length as number | null }));
-    return [...abas.slice(0, 2), { id: 'upgrades' as const, nome: 'Upgrades', total: null }, ...abas.slice(2)];
+    const abas = this.comTotais(this.doCatalogo());
+    return [
+      ...abas.slice(0, 2),
+      { id: 'upgrades' as const, nome: 'Upgrades', total: null },
+      ...abas.slice(2),
+      { id: 'ocultos' as const, nome: 'Ocultos', total: this.totalOcultos() },
+    ];
   });
+  protected readonly abasOcultos = computed(() => this.comTotais(this.ocultas()));
+  protected readonly totalOcultos = computed(() => this.abasOcultos().reduce((s, a) => s + a.total, 0));
+  protected readonly novoAttachment = computed(() => this.atual() === 'attachments' && !this.nosUpgrades() && !this.nosOcultos());
   protected readonly subcategorias = computed<Opcao<string>[]>(() => {
     const nomes = new Map<string, number>();
     for (const e of this.encontradas()[this.atual()]) {
@@ -92,6 +104,15 @@ export class ItensPagina {
 
   constructor() {
     this.cadastro.carregar();
+  }
+
+  private montar(oculto: boolean) {
+    const itens = (this.cadastro.itens() ?? []).filter((i) => !!i.oculto === oculto);
+    return montarEntradas(itens, this.cadastro.catalogo()?.armas ?? [], this.busca());
+  }
+
+  private comTotais(entradas: Record<Aba, Entrada[]>) {
+    return ABAS.map((a) => ({ ...a, total: entradas[a.id].length }));
   }
 
   protected trocarAba(aba: string) {
@@ -131,7 +152,8 @@ export class ItensPagina {
     if (resposta) {
       const { novos } = resposta.valor;
       await this.cadastro.carregar();
-      this.avisos.mostrar(novos ? `Catálogo atualizado: ${novos} ${novos === 1 ? 'item novo' : 'itens novos'}.` : 'Catálogo atualizado. Nenhum item novo.');
+      const novidade = novos ? `${novos} ${novos === 1 ? 'item novo' : 'itens novos'}` : 'nenhum item novo';
+      this.avisos.mostrar(`Catálogo atualizado: ${novidade}. O anterior está em Backups.`);
     }
     this.sincronizando.set(false);
   }

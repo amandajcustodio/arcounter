@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
@@ -15,10 +16,10 @@ import { Entrada } from '../itens/vitrine';
 import {
   Entrega, Item, LinhaOrdem, NovaLinha, Ordem, ROTULO_SLOT, ROTULO_STATUS, STATUS, Status, prazo, resumir,
 } from '../modelos';
-import { Acompanhamento } from './acompanhamento';
 import { Concluir } from './concluir';
 import { Entregas } from './entregas';
 import { EscolherItem } from './escolher-item';
+import { FolhaOrdem } from './folha-ordem';
 import { FormLinha } from './form-linha';
 import { MateriaisOrdem } from './materiais-ordem';
 import { ProgressoOrdem } from './progresso-ordem';
@@ -26,7 +27,7 @@ import { ProgressoOrdem } from './progresso-ordem';
 @Component({
   selector: 'app-ordem',
   imports: [
-    RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Concluir, Acompanhamento,
+    RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Concluir, FolhaOrdem,
     Icone, Menu, Entregas, EscolherItem, MateriaisOrdem,
   ],
   templateUrl: './ordem.html',
@@ -35,6 +36,7 @@ export class OrdemPagina implements OnInit {
   private readonly api = inject(Api);
   private readonly avisos = inject(Avisos);
   private readonly router = inject(Router);
+  private readonly titulo = inject(Title);
   protected readonly cadastro = inject(Cadastro);
 
   /** Vem da rota /ordens/:id */
@@ -54,7 +56,8 @@ export class OrdemPagina implements OnInit {
   protected readonly configurando = signal<Entrada | null>(null);
   protected readonly entregando = signal<number | null>(null);
   protected readonly linhaEmEdicao = signal<LinhaOrdem | null>(null);
-  protected readonly acompanhando = signal(false);
+  protected readonly imprimindo = signal(false);
+  protected readonly comMateriais = signal(true);
 
   protected readonly resumo = computed(() => {
     const ordem = this.ordem();
@@ -80,7 +83,6 @@ export class OrdemPagina implements OnInit {
     );
   });
   protected readonly linhaEntregando = computed(() => this.ordem()?.itens.find((l) => l.id === this.entregando()));
-  protected readonly aberta = computed(() => !['concluida', 'cancelada'].includes(this.ordem()?.status ?? ''));
   protected readonly naOrdem = computed(() => {
     const mapa = new Map<number, number>();
     for (const l of this.ordem()?.itens ?? []) mapa.set(l.itemId, (mapa.get(l.itemId) ?? 0) + l.quantidade);
@@ -95,6 +97,13 @@ export class OrdemPagina implements OnInit {
       return;
     }
     this.ordem.set(ordem.valor);
+    // Também vira o nome sugerido para o arquivo PDF.
+    this.titulo.setTitle(`Ordem ${ordem.valor.id} · ARCounter`);
+  }
+
+  protected imprimir() {
+    window.print();
+    this.imprimindo.set(false);
   }
 
   protected abrirDatas(ordem: Ordem) {

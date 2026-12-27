@@ -113,6 +113,16 @@ const MIGRACOES = {
   `,
   // "nome" passou a ser o nome em português; nome_pt deixou de ser usada.
   '3-nomes-em-portugues': 'ALTER TABLE itens ADD COLUMN nome_en TEXT;',
+  '4-ocultos-e-backups': `
+    ALTER TABLE itens ADD COLUMN oculto BOOLEAN NOT NULL DEFAULT FALSE;
+    CREATE TABLE backups (
+      id        INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      criado_em TEXT    NOT NULL,
+      motivo    TEXT    NOT NULL,
+      itens     INTEGER NOT NULL,
+      dados     JSONB   NOT NULL
+    );
+  `,
 };
 
 /** "executar" aceita vários comandos de uma vez; "consultar" devolve as linhas. */

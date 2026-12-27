@@ -78,7 +78,7 @@ export class ConfigArma {
     const { attachments, upgrades } = this.config();
     const ativos = this.arma().upgrades.filter((u) => upgrades.includes(u.id));
     return this.arma().slots.map((slot) => {
-      const itens = this.itens().filter((i) => i.slot === slot && i.armas?.includes(this.arma().id));
+      const itens = this.itens().filter((i) => i.slot === slot && i.armas?.includes(this.arma().id) && (!i.oculto || attachments.includes(i.id)));
       const opcoes: Opcao<number>[] = [
         { valor: 0, rotulo: 'Nenhum' },
         ...itens.map((i) => ({

@@ -1,4 +1,5 @@
 const express = require('express');
+const { guardarBackup } = require('../backups');
 const { ErroHttp, centavos, texto } = require('../validacao');
 const { VERSAO_TRADUCAO, traduzirCatalogo, traduzirGravados } = require('./traduzir');
 
@@ -14,12 +15,14 @@ async function lerCatalogo(consultar) {
 
 /**
  * Leva o catálogo para o cadastro: inclui o que é novo e atualiza o que já existe,
- * sem tocar nos campos que o usuário editou nem trazer de volta o que ele excluiu.
+ * sem tocar nos campos que o usuário editou nem trazer de volta o que ele excluiu ou ocultou.
+ * Na mesma transação, antes de tudo, guarda um backup: sem ele, nada é alterado.
  */
-async function importarCatalogo(db, original) {
+async function importarCatalogo(db, original, motivo = 'Antes de buscar novidades') {
   const { itens, ...regras } = traduzirCatalogo(original);
   return db.transacao(async (consultar) => {
     await consultar('LOCK TABLE itens_importados IN EXCLUSIVE MODE');
+    await guardarBackup(consultar, motivo);
     const { traducao } = await lerCatalogo(consultar);
     const importados = new Set((await consultar('SELECT jogo_id FROM itens_importados')).map((i) => i.jogo_id));
     const novos = itens.filter((i) => !importados.has(i.jogoId));
@@ -63,6 +66,15 @@ async function importarCatalogo(db, original) {
       [JSON.stringify(novos.map((i) => i.jogoId))],
     );
 
+    // Um nível novo de uma arma que está oculta também entra oculto.
+    await consultar(
+      `UPDATE itens i SET oculto = TRUE
+       WHERE i.jogo_id IN (SELECT jsonb_array_elements_text($1::jsonb))
+         AND (SELECT bool_and(j.oculto) FROM itens j
+              WHERE j.arma = i.arma AND j.jogo_id IS NOT NULL AND j.jogo_id NOT IN (SELECT jsonb_array_elements_text($1::jsonb)))`,
+      [JSON.stringify(novos.map((i) => i.jogoId))],
+    );
+
     // As receitas só podem ser ligadas depois que todos os itens existem.
     const ids = new Map(
       (await consultar('SELECT id, jogo_id FROM itens WHERE jogo_id IS NOT NULL')).map((i) => [i.jogo_id, i.id]),
@@ -93,7 +105,7 @@ async function importarCatalogo(db, original) {
 /** No primeiro uso, ou quando a tradução muda, preenche o cadastro com a cópia que acompanha o sistema. */
 async function prepararCatalogo(db) {
   const { traducao } = await lerCatalogo(db.consultar);
-  if (traducao !== VERSAO_TRADUCAO) await importarCatalogo(db, require('./arc-raiders.json'));
+  if (traducao !== VERSAO_TRADUCAO) await importarCatalogo(db, require('./arc-raiders.json'), 'Antes de uma atualização do sistema');
 }
 
 /** Catálogo com o valor em reais de cada upgrade. */
