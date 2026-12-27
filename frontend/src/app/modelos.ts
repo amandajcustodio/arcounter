@@ -125,7 +125,7 @@ export interface LinhaOrdem {
   nivel: number | null;
   foto: string | null;
   enquadramento: Enquadramento | null;
-  attachments: { itemId: number; nome: string; slot: string; valor: number }[];
+  attachments: { itemId: number; nome: string; slot: string; valor: number; concluidos: number }[];
   upgrades: { id: string; nome: string; valor: number }[];
   observacao: string;
   /** Valor do item quando entrou na ordem, sem attachments e upgrades. */
@@ -135,7 +135,10 @@ export interface LinhaOrdem {
   valorTotal: number;
   valorConcluido: number;
   quantidade: number;
+  /** Unidades completas: com attachments, só as que têm a arma e todos eles prontos. */
   concluidos: number;
+  /** Só o item, sem contar os attachments. */
+  itemConcluidos: number;
   entregue: number;
   restante: number;
   lancadoEm: string;
@@ -144,6 +147,12 @@ export interface LinhaOrdem {
   partes?: Parte[];
   materiais?: MaterialDaOrdem[];
 }
+
+/** A arma e cada attachment dela, com quantas unidades de cada um já estão prontas. */
+export const pecasDaLinha = (l: LinhaOrdem) => [
+  { parte: 'arma' as string | number, nome: l.nome, slot: '', feitos: l.itemConcluidos },
+  ...l.attachments.map((a) => ({ parte: a.itemId, nome: a.nome, slot: a.slot, feitos: a.concluidos })),
+];
 
 export type Status = 'pendente' | 'em_andamento' | 'pausada' | 'concluida' | 'cancelada';
 export const STATUS: Status[] = ['pendente', 'em_andamento', 'pausada', 'concluida', 'cancelada'];
@@ -155,6 +164,17 @@ export const ROTULO_STATUS: Record<Status, string> = {
   cancelada: 'Cancelada',
 };
 
+export interface Cliente {
+  id: number;
+  nome: string;
+  contato: string;
+  origem: string;
+  observacoes: string;
+  /** De 0,5 a 5, de meia em meia estrela. */
+  nota: number | null;
+  comentarioNota: string;
+}
+
 export interface Ordem {
   id: number;
   /** AAAA-MM-DD */
@@ -163,6 +183,8 @@ export interface Ordem {
   dataPrevista: string;
   status: Status;
   statusManual: boolean;
+  observacoes: string;
+  cliente: Pick<Cliente, 'id' | 'nome'> | null;
   itens: LinhaOrdem[];
   materiais?: MaterialDaOrdem[];
 }
@@ -220,6 +242,18 @@ export function resumir(ordem: Ordem): ResumoOrdem {
     valorConcluido,
     percentualValor: porcento(valorConcluido, valorTotal),
     atrasada: !['concluida', 'cancelada'].includes(ordem.status) && ordem.dataPrevista < diaLocal(),
+  };
+}
+
+/** Compras de um cliente. Ordens canceladas ficam de fora; o sistema não registra pagamentos. */
+export function somarCompras(ordens: Ordem[]) {
+  const validas = ordens.filter((o) => o.status !== 'cancelada');
+  const somar = (os: Ordem[]) => os.reduce((soma, o) => soma + resumir(o).valorTotal, 0);
+  return {
+    ordens: validas.length,
+    canceladas: ordens.length - validas.length,
+    valor: somar(validas),
+    valorConcluidas: somar(validas.filter((o) => o.status === 'concluida')),
   };
 }
 

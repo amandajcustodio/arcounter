@@ -2,6 +2,7 @@ const express = require('express');
 const { catalogoComValores } = require('./catalogo');
 const { validarConfiguracao } = require('./armas');
 const { carregarReceitas, montarPartes, consolidar } = require('./materiais');
+const { ARMA, lerFeitos, trocarAttachments, paraGravar } = require('./conclusao');
 const { ErroHttp, inteiro, centavos, lista, textoLivre, idDaRota, dia, momento } = require('./validacao');
 
 const STATUS = ['pendente', 'em_andamento', 'pausada', 'concluida', 'cancelada'];
@@ -14,26 +15,28 @@ const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Pau
  * Status depois de uma mudança no andamento. Pausada, Cancelada e uma Concluída
  * escolhida à mão são decisões do usuário e não mudam sozinhas.
  */
-function proximoStatus({ status, manual }, feito, total) {
+function proximoStatus({ status, manual }, completa, iniciada) {
   if (status === 'pausada' || status === 'cancelada' || (status === 'concluida' && manual)) return status;
-  if (total > 0 && feito >= total) return 'concluida';
-  if (status === 'concluida') return feito > 0 ? 'em_andamento' : 'pendente';
-  return status === 'pendente' && feito > 0 ? 'em_andamento' : status;
+  if (completa) return 'concluida';
+  if (status === 'concluida') return iniciada ? 'em_andamento' : 'pendente';
+  return status === 'pendente' && iniciada ? 'em_andamento' : status;
 }
 
 /** Carrega as ordens com os valores calculados. Sem id, traz todas. */
 async function carregarOrdens(consultar, id = null) {
   const [ordens, linhas, entregas] = await Promise.all([
     consultar(
-      `SELECT id, data_criacao AS "dataCriacao", data_prevista AS "dataPrevista", status, status_manual AS "statusManual"
-       FROM ordens WHERE $1::int IS NULL OR id = $1 ORDER BY data_criacao DESC, id DESC`,
+      `SELECT o.id, o.data_criacao AS "dataCriacao", o.data_prevista AS "dataPrevista", o.status, o.status_manual AS "statusManual", o.observacoes,
+              CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('id', c.id, 'nome', c.nome) END AS cliente
+       FROM ordens o LEFT JOIN clientes c ON c.id = o.cliente_id
+       WHERE $1::int IS NULL OR o.id = $1 ORDER BY o.data_criacao DESC, o.id DESC`,
       [id],
     ),
     consultar(
       `SELECT oi.id, oi.ordem_id AS "ordemId", oi.item_id AS "itemId", i.nome, i.categoria, i.subcategoria, i.arma, i.nivel,
               COALESCE(i.foto, i.imagem_jogo) AS foto, i.enquadramento, i.valor_venda::float8 AS "valorCadastro",
               oi.valor_base::float8 AS "valorBase", oi.attachments, oi.upgrades, oi.observacao,
-              oi.quantidade, oi.concluidos, oi.lancado_em AS "lancadoEm", oi.registro
+              oi.quantidade, oi.concluidos, oi.partes_feitas AS "partesFeitas", oi.lancado_em AS "lancadoEm", oi.registro
        FROM ordem_itens oi JOIN itens i ON i.id = oi.item_id
        WHERE $1::int IS NULL OR oi.ordem_id = $1 ORDER BY oi.id`,
       [id],
@@ -50,7 +53,8 @@ async function carregarOrdens(consultar, id = null) {
 
   return ordens.map((ordem) => ({
     ...ordem,
-    itens: (linhasPorOrdem.get(ordem.id) ?? []).map(({ ordemId, registro, ...linha }) => {
+    itens: (linhasPorOrdem.get(ordem.id) ?? []).map(({ ordemId, registro, partesFeitas, ...linha }) => {
+      const feitos = lerFeitos({ ...linha, partesFeitas });
       const historico = (entregasPorLinha.get(linha.id) ?? []).map(({ linhaId, ...e }) => e);
       const entregue = historico.reduce((soma, e) => soma + e.quantidade, 0);
       const extras = [...linha.attachments, ...linha.upgrades].reduce((soma, x) => soma + x.valor, 0);
@@ -59,6 +63,9 @@ async function carregarOrdens(consultar, id = null) {
         ...linha,
         // Ordem encerrada: vale o que estava no cadastro quando ela foi encerrada.
         ...registro,
+        // "concluidos" são as unidades completas; aqui, a arma sozinha e cada attachment.
+        itemConcluidos: feitos[ARMA],
+        attachments: linha.attachments.map((a) => ({ ...a, concluidos: feitos[a.itemId] })),
         valorUnitario,
         valorTotal: valorUnitario * linha.quantidade,
         valorConcluido: valorUnitario * linha.concluidos,
@@ -125,12 +132,13 @@ function rotasOrdens(db) {
 
   /** Chamado depois de cada mudança nos itens ou no que já foi concluído. */
   const atualizarStatus = async (consultar, id, ordem) => {
-    const [{ feito, total }] = await consultar(
-      `SELECT COALESCE(SUM(concluidos), 0)::float8 AS feito, COALESCE(SUM(quantidade), 0)::float8 AS total
-       FROM ordem_itens WHERE ordem_id = $1`,
+    const linhas = await consultar(
+      'SELECT quantidade, concluidos, partes_feitas AS "partesFeitas", attachments FROM ordem_itens WHERE ordem_id = $1',
       [id],
     );
-    const status = proximoStatus(ordem, feito, total);
+    const completa = linhas.length > 0 && linhas.every((l) => l.concluidos >= l.quantidade);
+    const iniciada = linhas.some((l) => Object.values(lerFeitos(l)).some((n) => n > 0));
+    const status = proximoStatus(ordem, completa, iniciada);
     const manual = status === ordem.status && ordem.manual;
     if (status !== ordem.status || ENCERRADAS.includes(status)) {
       await gravarStatus(consultar, id, ordem.status, status, manual);
@@ -143,7 +151,8 @@ function rotasOrdens(db) {
     if (!dona) throw new ErroHttp(404, 'Item da ordem não encontrado.');
     const ordem = await travarOrdem(consultar, dona.ordemId);
     const [linha] = await consultar(
-      `SELECT oi.id, oi.ordem_id AS "ordemId", oi.quantidade, oi.concluidos, oi.valor_base::float8 AS "valorBase",
+      `SELECT oi.id, oi.ordem_id AS "ordemId", oi.quantidade, oi.concluidos,
+              oi.partes_feitas AS "partesFeitas", oi.valor_base::float8 AS "valorBase",
               oi.attachments, oi.upgrades, oi.observacao,
               i.categoria, i.arma, i.nivel, i.valor_venda::float8 AS "valorCadastro"
        FROM ordem_itens oi JOIN itens i ON i.id = oi.item_id WHERE oi.id = $1`,
@@ -164,6 +173,15 @@ function rotasOrdens(db) {
       throw new ErroHttp(400, 'A data prevista não pode ser anterior à data de criação.');
     }
     return [criacao, prevista];
+  };
+
+  /** Uma ordem pode não ter cliente. */
+  const validarCliente = async (consultar, valor) => {
+    if (valor === undefined || valor === null) return null;
+    const id = inteiro(valor, 'o cliente', 1);
+    const [cliente] = await consultar('SELECT id FROM clientes WHERE id = $1', [id]);
+    if (!cliente) throw new ErroHttp(400, 'O cliente escolhido não existe mais.');
+    return id;
   };
 
   /** O valor é o do cadastro neste momento, a não ser que a tela mande outro. */
@@ -210,14 +228,15 @@ function rotasOrdens(db) {
   rotas.post('/ordens', async (req, res) => {
     const datas = validarDatas(req.body);
     const { itens } = req.body;
+    const observacoes = textoLivre(req.body.observacoes, 'as observações');
     if (!Array.isArray(itens) || itens.length === 0) {
       throw new ErroHttp(400, 'Adicione pelo menos um item à ordem.');
     }
     if (itens.length > 500) throw new ErroHttp(400, 'Uma ordem pode ter no máximo 500 linhas de itens.');
     const id = await db.transacao(async (consultar) => {
       const [ordem] = await consultar(
-        'INSERT INTO ordens (data_criacao, data_prevista) VALUES ($1, $2) RETURNING id',
-        datas,
+        'INSERT INTO ordens (data_criacao, data_prevista, cliente_id, observacoes) VALUES ($1, $2, $3, $4) RETURNING id',
+        [...datas, await validarCliente(consultar, req.body.clienteId), observacoes],
       );
       for (const item of itens) await inserirLinha(consultar, ordem.id, item, datas[0]);
       return ordem.id;
@@ -231,6 +250,19 @@ function rotasOrdens(db) {
       ...validarDatas(req.body),
       id,
     ]);
+    res.json(await buscarOrdem(id));
+  });
+
+  rotas.put('/ordens/:id/observacoes', async (req, res) => {
+    const id = await existe(req.params.id);
+    await db.consultar('UPDATE ordens SET observacoes = $1 WHERE id = $2', [textoLivre(req.body?.observacoes, 'as observações'), id]);
+    res.json(await buscarOrdem(id));
+  });
+
+  rotas.put('/ordens/:id/cliente', async (req, res) => {
+    const id = await existe(req.params.id);
+    const clienteId = await validarCliente(db.consultar, req.body?.clienteId);
+    await db.consultar('UPDATE ordens SET cliente_id = $1 WHERE id = $2', [clienteId, id]);
     res.json(await buscarOrdem(id));
   });
 
@@ -271,9 +303,6 @@ function rotasOrdens(db) {
       if (quantidade < linha.entregue) {
         throw new ErroHttp(400, `Já foram entregues ${linha.entregue}. A quantidade não pode ser menor que isso.`);
       }
-      if (quantidade < linha.concluidos) {
-        throw new ErroHttp(400, `Já foram concluídos ${linha.concluidos}. A quantidade não pode ser menor que isso.`);
-      }
 
       let { attachments, upgrades } = linha;
       if (corpo.attachments !== undefined || corpo.upgrades !== undefined || corpo.atualizarValores === true) {
@@ -290,6 +319,11 @@ function rotasOrdens(db) {
         attachments = manter(nova.attachments, attachments, 'itemId');
         upgrades = manter(nova.upgrades, upgrades, 'id');
       }
+      const feitos = trocarAttachments(lerFeitos(linha), attachments, linha.entregue);
+      const prontos = Math.max(...Object.values(feitos));
+      if (quantidade < prontos) {
+        throw new ErroHttp(400, `Já foram concluídos ${prontos}. A quantidade não pode ser menor que isso.`);
+      }
       let { valorBase } = linha;
       if (corpo.valorBase !== undefined) valorBase = centavos(corpo.valorBase, 'o valor');
       else if (corpo.atualizarValores === true) valorBase = linha.valorCadastro;
@@ -298,8 +332,8 @@ function rotasOrdens(db) {
 
       await consultar(
         `UPDATE ordem_itens SET quantidade = $1, valor_base = $2, attachments = $3, upgrades = $4, observacao = $5,
-           registro = NULL WHERE id = $6`,
-        [quantidade, valorBase, JSON.stringify(attachments), JSON.stringify(upgrades), observacao, linha.id],
+           concluidos = $6, partes_feitas = $7, registro = NULL WHERE id = $8`,
+        [quantidade, valorBase, JSON.stringify(attachments), JSON.stringify(upgrades), observacao, ...paraGravar(feitos), linha.id],
       );
       await atualizarStatus(consultar, linha.ordemId, linha.ordem);
       return linha.ordemId;
@@ -307,7 +341,10 @@ function rotasOrdens(db) {
     res.json(await buscarOrdem(ordemId));
   });
 
-  /** Quantas unidades do item já foram fabricadas. */
+  const gravarFeitos = (consultar, linha, feitos) =>
+    consultar('UPDATE ordem_itens SET concluidos = $1, partes_feitas = $2 WHERE id = $3', [...paraGravar(feitos), linha.id]);
+
+  /** Quantas unidades já foram fabricadas. Com "parte" ("arma" ou o id do attachment), só daquela peça; sem, de todas. */
   rotas.put('/ordem-itens/:id/concluidos', async (req, res) => {
     const concluidos = inteiro(req.body?.concluidos, 'a quantidade concluída', 0);
     const ordemId = await db.transacao(async (consultar) => {
@@ -318,7 +355,13 @@ function rotasOrdens(db) {
       if (concluidos < linha.entregue) {
         throw new ErroHttp(400, `Já foram entregues ${linha.entregue}. Exclua a entrega antes de desmarcar.`);
       }
-      await consultar('UPDATE ordem_itens SET concluidos = $1 WHERE id = $2', [concluidos, linha.id]);
+      const feitos = lerFeitos(linha);
+      const partes = req.body.parte === undefined ? Object.keys(feitos) : [String(req.body.parte)];
+      if (!partes.every((p) => Object.hasOwn(feitos, p))) {
+        throw new ErroHttp(400, 'Este attachment não está mais na arma. Recarregue a página.');
+      }
+      for (const parte of partes) feitos[parte] = concluidos;
+      await gravarFeitos(consultar, linha, feitos);
       await atualizarStatus(consultar, linha.ordemId, linha.ordem);
       return linha.ordemId;
     });
@@ -337,11 +380,13 @@ function rotasOrdens(db) {
 
   /** O que foi entregue também conta como concluído. */
   const acompanharEntrega = async (consultar, linha) => {
-    await consultar(
-      `UPDATE ordem_itens SET concluidos = GREATEST(concluidos,
-         (SELECT COALESCE(SUM(quantidade), 0) FROM entregas WHERE ordem_item_id = $1)) WHERE id = $1`,
+    const [{ entregue }] = await consultar(
+      'SELECT COALESCE(SUM(quantidade), 0)::int AS entregue FROM entregas WHERE ordem_item_id = $1',
       [linha.id],
     );
+    const feitos = lerFeitos(linha);
+    for (const parte in feitos) feitos[parte] = Math.max(feitos[parte], entregue);
+    await gravarFeitos(consultar, linha, feitos);
     await atualizarStatus(consultar, linha.ordemId, linha.ordem);
   };
 

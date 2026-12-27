@@ -68,13 +68,17 @@ function materiaisPara(partes, quantidade, mapa = new Map()) {
   return mapa;
 }
 
+/** Unidades já feitas da parte: a do attachment é só dele; o item e os upgrades seguem o item. */
+const feitosDaParte = (linha, indice) => linha.attachments[indice - 1]?.concluidos ?? linha.itemConcluidos;
+
 /** Junta as linhas: total original, quanto as concluídas já abateram e o que falta. */
 function consolidar(linhas) {
   const total = new Map();
   const restante = new Map();
   for (const l of linhas) {
     materiaisPara(l.partes, l.quantidade, total);
-    materiaisPara(l.partes, l.quantidade - l.concluidos, restante);
+    // As partes vêm na ordem de montarPartes: item, attachments e upgrades.
+    l.partes.forEach((p, i) => materiaisPara([p], l.quantidade - feitosDaParte(l, i), restante));
   }
   return [...total].map(([chave, { quantidade, ...m }]) => {
     const falta = restante.get(chave)?.quantidade ?? 0;

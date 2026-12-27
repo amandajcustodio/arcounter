@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const { rotasItens } = require('./itens');
 const { rotasOrdens } = require('./ordens');
+const { rotasClientes } = require('./clientes');
 const { rotasCatalogo } = require('./catalogo');
 const { rotasBackups } = require('./backups');
 const { rotasPainel } = require('./painel');
@@ -15,6 +16,7 @@ function criarApp({ db, fotos, servirArquivos, catalogo }) {
   app.use('/api/itens', rotasItens(db, fotos));
   app.use('/api/catalogo', rotasCatalogo(db, catalogo));
   app.use('/api/backups', rotasBackups(db));
+  app.use('/api/clientes', rotasClientes(db));
   app.use('/api/painel', rotasPainel(db));
   app.use('/api', rotasOrdens(db));
   app.use('/api', () => {

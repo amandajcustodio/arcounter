@@ -4,6 +4,7 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
+import { CampoCliente } from '../clientes/campo-cliente';
 import { Icone } from '../comum/icone';
 import { Janela } from '../comum/janela';
 import { Menu } from '../comum/menu';
@@ -22,13 +23,14 @@ import { EscolherItem } from './escolher-item';
 import { FolhaOrdem } from './folha-ordem';
 import { FormLinha } from './form-linha';
 import { MateriaisOrdem } from './materiais-ordem';
+import { Marcacao, Pecas } from './pecas';
 import { ProgressoOrdem } from './progresso-ordem';
 
 @Component({
   selector: 'app-ordem',
   imports: [
-    RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Concluir, FolhaOrdem,
-    Icone, Menu, Entregas, EscolherItem, MateriaisOrdem,
+    RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Concluir, Pecas, FolhaOrdem,
+    Icone, Menu, CampoCliente, Entregas, EscolherItem, MateriaisOrdem,
   ],
   templateUrl: './ordem.html',
 })
@@ -57,7 +59,11 @@ export class OrdemPagina implements OnInit {
   protected readonly entregando = signal<number | null>(null);
   protected readonly linhaEmEdicao = signal<LinhaOrdem | null>(null);
   protected readonly imprimindo = signal(false);
+  /** Texto em edição; null com a janela fechada. */
+  protected readonly observacoes = signal<string | null>(null);
+  protected readonly mudandoCliente = signal(false);
   protected readonly comMateriais = signal(true);
+  protected readonly comTotal = signal(false);
 
   protected readonly resumo = computed(() => {
     const ordem = this.ordem();
@@ -121,6 +127,16 @@ export class OrdemPagina implements OnInit {
     if (await this.aplicar(this.api.editarOrdem(ordem.id, datas), 'Datas atualizadas.')) this.mudandoDatas.set(false);
   }
 
+  protected async salvarObservacoes(ordem: Ordem) {
+    if (await this.aplicar(this.api.mudarObservacoes(ordem.id, this.observacoes() ?? ''), 'Observações salvas.')) this.observacoes.set(null);
+  }
+
+  protected async mudarCliente(ordem: Ordem, clienteId: number | null) {
+    if (await this.aplicar(this.api.mudarCliente(ordem.id, clienteId), clienteId ? 'Cliente da ordem atualizado.' : 'A ordem ficou sem cliente.')) {
+      this.mudandoCliente.set(false);
+    }
+  }
+
   protected async mudarStatus(ordem: Ordem, status: Status) {
     await this.aplicar(this.api.mudarStatus(ordem.id, status), `Status: ${ROTULO_STATUS[status]}.`);
   }
@@ -153,9 +169,9 @@ export class OrdemPagina implements OnInit {
     }
   }
 
-  protected async concluir(linha: LinhaOrdem, concluidos: number) {
+  protected async concluir(linha: LinhaOrdem, { concluidos, parte }: Marcacao) {
     // A própria tela já mostra a mudança, então não há aviso.
-    await this.aplicar(this.api.concluir(linha.id, concluidos));
+    await this.aplicar(this.api.concluir(linha.id, concluidos, parte));
   }
 
   protected async removerLinha(linha: LinhaOrdem) {

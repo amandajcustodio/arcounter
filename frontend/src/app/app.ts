@@ -12,6 +12,7 @@ import { Icone } from './comum/icone';
       <nav aria-label="Principal">
         <a routerLink="/painel" routerLinkActive="ativo"><app-icone nome="painel" />Dashboard</a>
         <a routerLink="/ordens" routerLinkActive="ativo"><app-icone nome="ordens" />Ordens</a>
+        <a routerLink="/clientes" routerLinkActive="ativo"><app-icone nome="clientes" />Clientes</a>
         <a routerLink="/itens" routerLinkActive="ativo"><app-icone nome="catalogo" />Catálogo</a>
       </nav>
     </header>

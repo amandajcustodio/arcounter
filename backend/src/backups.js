@@ -2,7 +2,7 @@ const express = require('express');
 const { ErroHttp, idDaRota } = require('./validacao');
 
 const GUARDADOS = 10;
-const TABELAS = ['itens', 'valores_upgrades', 'catalogo', 'itens_importados', 'ordens', 'ordem_itens', 'entregas'];
+const TABELAS = ['itens', 'valores_upgrades', 'catalogo', 'itens_importados', 'clientes', 'ordens', 'ordem_itens', 'entregas'];
 /** A foto antiga pode já ter sido apagada do armazenamento, então fica a atual, com o enquadramento dela. */
 const FORA_DA_VOLTA = ['foto', 'enquadramento'];
 /** O que é decisão do usuário, e não do jogo. */

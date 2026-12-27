@@ -123,6 +123,26 @@ const MIGRACOES = {
       dados     JSONB   NOT NULL
     );
   `,
+  '5-clientes': `
+    CREATE TABLE clientes (
+      id      INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      nome    TEXT NOT NULL,
+      contato TEXT NOT NULL DEFAULT '',
+      origem  TEXT NOT NULL DEFAULT ''
+    );
+    ALTER TABLE ordens ADD COLUMN cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL;
+    CREATE INDEX idx_ordens_cliente ON ordens (cliente_id);
+  `,
+  '6-observacoes-avaliacao-e-pecas': `
+    ALTER TABLE ordens ADD COLUMN observacoes TEXT NOT NULL DEFAULT '';
+    ALTER TABLE clientes
+      ADD COLUMN observacoes     TEXT NOT NULL DEFAULT '',
+      -- De meia em meia estrela; sem nota, o cliente não foi avaliado.
+      ADD COLUMN nota            REAL CHECK (nota BETWEEN 0.5 AND 5),
+      ADD COLUMN comentario_nota TEXT NOT NULL DEFAULT '';
+    -- Explicado em conclusao.js.
+    ALTER TABLE ordem_itens ADD COLUMN partes_feitas JSONB NOT NULL DEFAULT '{}';
+  `,
 };
 
 /** "executar" aceita vários comandos de uma vez; "consultar" devolve as linhas. */

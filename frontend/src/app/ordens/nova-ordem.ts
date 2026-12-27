@@ -1,8 +1,9 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
+import { CampoCliente } from '../clientes/campo-cliente';
 import { Icone } from '../comum/icone';
 import { Passos } from '../comum/passos';
 import { ReaisPipe } from '../comum/reais';
@@ -16,7 +17,7 @@ import { Rascunho, linhaSimples } from './rascunho';
 
 @Component({
   selector: 'app-nova-ordem',
-  imports: [RouterLink, DecimalPipe, ReaisPipe, FotoItem, FormLinha, EscolherItem, Passos, Icone],
+  imports: [RouterLink, DecimalPipe, ReaisPipe, FotoItem, FormLinha, EscolherItem, Passos, Icone, CampoCliente],
   template: `
     <a routerLink="/ordens" class="voltar"><app-icone nome="voltar" />Ordens</a>
     <div class="cabecalho">
@@ -60,6 +61,7 @@ import { Rascunho, linhaSimples } from './rascunho';
             </ul>
 
             <div class="fecho-ordem">
+              <app-campo-cliente [valor]="clienteId()" (mudou)="clienteId.set($event)" />
               <div>
                 <label for="prevista">Entregar até</label>
                 <input id="prevista" type="date" [min]="criacao()" [value]="prevista()" (input)="prevista.set($any($event.target).value)" />
@@ -69,6 +71,10 @@ import { Rascunho, linhaSimples } from './rascunho';
                 <label for="criacao">Data de criação</label>
                 <input id="criacao" type="date" [value]="criacao()" (input)="criacao.set($any($event.target).value)" />
               </details>
+              <div>
+                <label for="observacoes">Observações (opcional)</label>
+                <textarea id="observacoes" rows="2" maxlength="2000" [value]="observacoes()" (input)="observacoes.set($any($event.target).value)"></textarea>
+              </div>
               <p class="soma"><span>Total</span><strong class="total">{{ valorTotal() | reais }}</strong></p>
               @if (semPreco(); as n) {
                 <p class="alerta">{{ n === 1 ? '1 item está sem preço e não entra no total.' : n + ' itens estão sem preço e não entram no total.' }}</p>
@@ -108,9 +114,14 @@ export class NovaOrdemPagina {
   protected readonly rascunho = inject(Rascunho);
   protected readonly linhas = this.rascunho.linhas;
 
+  /** Vem do endereço, ao criar a ordem pela tela do cliente: /ordens/nova?cliente=3 */
+  readonly cliente = input<string>();
+  protected readonly clienteId = linkedSignal(() => Number(this.cliente()) || null);
+
   protected readonly hoje = diaLocal();
   protected readonly criacao = signal(diaLocal());
   protected readonly prevista = signal(diaLocal(7));
+  protected readonly observacoes = signal('');
   protected readonly escolhendo = signal<Entrada | null>(null);
   protected readonly editando = signal<number | null>(null);
   protected readonly salvando = signal(false);
@@ -187,6 +198,8 @@ export class NovaOrdemPagina {
       this.api.criarOrdem({
         dataCriacao: this.criacao(),
         dataPrevista: this.prevista(),
+        clienteId: this.clienteId(),
+        observacoes: this.observacoes(),
         itens: this.detalhadas().map((l) => l.linha),
       }),
     );

@@ -3,6 +3,7 @@ import { Component, computed, input } from '@angular/core';
 const TRACOS = {
   ordens: 'M9 4h6v3H9zM9 5H6v15h12V5h-3M9 12h6M9 16h4',
   catalogo: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  clientes: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 20c0-3.5 3.5-5.5 8-5.5s8 2 8 5.5',
   painel: 'M4 20h16M7 20v-6M12 20V6M17 20v-9',
   mais: 'M5 12h.01M12 12h.01M19 12h.01',
   adicionar: 'M12 5v14M5 12h14',

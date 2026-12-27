@@ -6,7 +6,7 @@ import { ReaisPipe } from '../comum/reais';
 import { Cadastro } from '../itens/cadastro';
 import { ConfigArma, Configuracao } from '../itens/config-arma';
 import { FotoItem } from '../itens/foto-item';
-import { Catalogo, Item, LinhaOrdem, NovaLinha, rotuloVersao } from '../modelos';
+import { Catalogo, Item, LinhaOrdem, NovaLinha, rotuloVersao, pecasDaLinha } from '../modelos';
 
 /** Janela para configurar um item antes de entrar na ordem, ou para editar um que já está nela. */
 @Component({
@@ -97,7 +97,7 @@ export class FormLinha implements OnInit {
   protected readonly arma = computed(() => this.catalogo().armas.find((a) => a.id === this.item().arma));
   protected readonly minimo = computed(() => {
     const gravada = this.inicial()?.gravada;
-    return Math.max(1, gravada?.entregue ?? 0, gravada?.concluidos ?? 0);
+    return Math.max(1, gravada?.entregue ?? 0, ...(gravada ? pecasDaLinha(gravada).map((p) => p.feitos) : []));
   });
   protected readonly podeGuardarPreco = computed(
     () => !this.inicial()?.gravada && !!this.valorBase() && this.valorBase() !== this.item().valorVenda,

@@ -65,12 +65,16 @@ As tabelas são criadas sozinhas no primeiro acesso. Os dados online são separa
 - A quantidade entregue é a soma do histórico; editar ou excluir uma entrega recalcula o que falta.
 - Não dá para entregar mais do que falta, nem reduzir a quantidade pedida abaixo do que já foi entregue.
 - Um item que está em alguma ordem não pode ser excluído do cadastro.
+- Uma ordem pode ter um cliente. Excluir o cliente não apaga as ordens dele; elas ficam sem cliente.
+- O total comprado por um cliente soma as ordens dele, menos as canceladas. O sistema não registra pagamentos.
 - Um item oculto sai do catálogo e da escolha de itens, mas continua nas ordens e receitas em que já está.
   Uma arma é ocultada com todos os níveis.
 - Os valores ficam gravados na ordem quando o item é adicionado. Mudar o cadastro não altera ordens existentes;
   ao editar o item na ordem, dá para trazer os preços atuais do catálogo.
 - O valor de uma arma é o dela mais o dos attachments e upgrades escolhidos.
 - Os materiais de uma arma incluem os dos níveis anteriores. Itens feitos em lote, como munição, contam lotes inteiros.
+- Em uma arma com attachments, a arma e cada attachment são marcados separados. A arma só conta como concluída, inclusive
+  no valor atingido, quando todos estão prontos. Os upgrades seguem a arma.
 - O que foi entregue conta como concluído. O contrário não: dá para concluir antes de entregar.
 - O status avança sozinho com a fabricação, menos quando a ordem está Pausada, Cancelada ou foi concluída à mão.
 - Ordens Concluídas e Canceladas guardam os nomes e as receitas de quando foram encerradas.

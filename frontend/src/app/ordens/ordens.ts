@@ -9,6 +9,7 @@ import { ReaisPipe } from '../comum/reais';
 import { FotoItem } from '../itens/foto-item';
 import { LinhaOrdem, Ordem, ROTULO_STATUS, STATUS, prazo, resumir } from '../modelos';
 import { Acompanhamento } from './acompanhamento';
+import { Marcacao } from './pecas';
 
 @Component({
   selector: 'app-ordens',
@@ -31,6 +32,7 @@ import { Acompanhamento } from './acompanhamento';
             <li class="cartao ordem">
               <div class="ordem-titulo">
                 <h2><a [routerLink]="['/ordens', o.ordem.id]">Ordem {{ o.ordem.id }}</a></h2>
+                @if (o.ordem.cliente; as c) { <p class="tipo">{{ c.nome }}</p> }
                 <span class="situacao" [class]="o.ordem.status">{{ rotulos[o.ordem.status] }}</span>
               </div>
               <div class="ordem-itens">
@@ -78,7 +80,7 @@ import { Acompanhamento } from './acompanhamento';
     }
 
     @if (fabricando(); as o) {
-      <app-acompanhamento [ordem]="o" [ocupado]="ocupado()" (fechou)="fabricando.set(null)" (concluir)="concluir($event.linha, $event.concluidos)" />
+      <app-acompanhamento [ordem]="o" [ocupado]="ocupado()" (fechou)="fabricando.set(null)" (concluir)="concluir($event.linha, $event)" />
     }
   `,
 })
@@ -128,9 +130,9 @@ export class OrdensPagina {
     if (resposta) this.fabricando.set(resposta.valor);
   }
 
-  protected async concluir(linha: LinhaOrdem, concluidos: number) {
+  protected async concluir(linha: LinhaOrdem, { concluidos, parte }: Marcacao) {
     this.ocupado.set(true);
-    const resposta = await this.avisos.tentar(this.api.concluir(linha.id, concluidos));
+    const resposta = await this.avisos.tentar(this.api.concluir(linha.id, concluidos, parte));
     this.ocupado.set(false);
     if (!resposta) return;
     const nova = resposta.valor;

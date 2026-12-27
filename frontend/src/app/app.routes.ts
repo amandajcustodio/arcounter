@@ -15,6 +15,16 @@ export const routes: Routes = [
   { path: 'ordens', component: OrdensPagina, title: 'Ordens · ARCounter' },
   { path: 'ordens/nova', component: NovaOrdemPagina, title: 'Nova ordem · ARCounter' },
   { path: 'ordens/:id', component: OrdemPagina, title: 'Ordem de serviço · ARCounter' },
+  {
+    path: 'clientes',
+    title: 'Clientes · ARCounter',
+    loadComponent: () => import('./clientes/clientes').then((m) => m.ClientesPagina),
+  },
+  {
+    path: 'clientes/:id',
+    title: 'Cliente · ARCounter',
+    loadComponent: () => import('./clientes/cliente').then((m) => m.ClientePagina),
+  },
   { path: 'itens', component: ItensPagina, title: 'Catálogo · ARCounter' },
   // Os attachments agora são uma aba do catálogo.
   { path: 'attachments', redirectTo: () => inject(Router).parseUrl('/itens?aba=attachments') },

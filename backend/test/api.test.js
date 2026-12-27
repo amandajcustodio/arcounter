@@ -20,7 +20,7 @@ after(() => db.fechar());
 
 beforeEach(async () => {
   pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'arcounter-'));
-  await db.consultar('TRUNCATE itens, ordens, ordem_itens, entregas, catalogo, itens_importados, valores_upgrades');
+  await db.consultar('TRUNCATE clientes, itens, ordens, ordem_itens, entregas, catalogo, itens_importados, valores_upgrades');
   const app = criarApp({
     db,
     fotos: fotosNaPasta(pasta),
@@ -181,4 +181,60 @@ test('endereço inválido devolve 404 e número grande demais devolve 400', asyn
   }
   const { linha } = await criarOrdem(1);
   assert.equal((await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 5e9 })).status, 400);
+});
+
+test('clientes: CRUD, ligação com a ordem e exclusão sem apagar as ordens', async () => {
+  const dados = { nome: 'Zeca', contato: '11 99999-0000', origem: 'Discord' };
+  const { status, corpo: zeca } = await api('POST', '/clientes', dados);
+  assert.equal(status, 201);
+  const vazios = { observacoes: '', nota: null, comentarioNota: '' };
+  assert.deepEqual(zeca, { id: zeca.id, ...dados, ...vazios });
+  const { corpo: ana } = await api('POST', '/clientes', { nome: ' Ána ' });
+  assert.deepEqual(ana, { id: ana.id, nome: 'Ána', contato: '', origem: '', ...vazios });
+  assert.deepEqual((await api('GET', '/clientes')).corpo.map((c) => c.nome), ['Ána', 'Zeca']);
+  assert.equal((await api('POST', '/clientes', { nome: ' ' })).status, 400);
+  assert.equal((await api('PUT', '/clientes/999999', dados)).status, 404);
+
+  const { item, ordem } = await criarOrdem(2);
+  assert.equal(ordem.cliente, null);
+  const itens = [{ itemId: item.id, quantidade: 1 }];
+  const nova = await api('POST', '/ordens', { ...DATAS, itens, clienteId: zeca.id });
+  assert.deepEqual(nova.corpo.cliente, { id: zeca.id, nome: 'Zeca' });
+  assert.equal((await api('POST', '/ordens', { ...DATAS, itens, clienteId: 999999 })).status, 400);
+
+  assert.equal((await api('PUT', `/ordens/${ordem.id}/cliente`, { clienteId: 999999 })).status, 400);
+  assert.equal((await api('PUT', `/ordens/${ordem.id}/cliente`, { clienteId: zeca.id })).corpo.cliente.id, zeca.id);
+  // Mudar as datas ou o status não mexe no cliente, e o nome novo aparece nas ordens.
+  await api('PUT', `/ordens/${ordem.id}`, DATAS);
+  await api('PUT', `/ordens/${ordem.id}/status`, { status: 'concluida' });
+  assert.equal((await api('PUT', `/clientes/${zeca.id}`, { ...dados, nome: 'José' })).corpo.nome, 'José');
+  assert.deepEqual((await api('GET', '/ordens')).corpo.map((o) => o.cliente?.nome), ['José', 'José']);
+  assert.equal((await api('PUT', `/ordens/${ordem.id}/cliente`, { clienteId: null })).corpo.cliente, null);
+
+  assert.equal((await api('DELETE', `/clientes/${zeca.id}`)).status, 204);
+  assert.equal((await api('GET', `/clientes/${zeca.id}`)).status, 404);
+  const depois = (await api('GET', '/ordens')).corpo;
+  assert.equal(depois.length, 2);
+  assert.ok(depois.every((o) => o.cliente === null));
+});
+
+test('observações na ordem e no cliente, e avaliação de meia em meia estrela', async () => {
+  const dados = { nome: 'Zeca', contato: '', origem: '', observacoes: 'Paga por Pix\nSó à noite', nota: 4.5, comentarioNota: 'Ótimo' };
+  const { corpo: zeca } = await api('POST', '/clientes', dados);
+  assert.deepEqual(zeca, { id: zeca.id, ...dados });
+  for (const nota of [0, 0.3, 5.5, -1, '4', true]) {
+    assert.equal((await api('PUT', `/clientes/${zeca.id}`, { ...dados, nota })).status, 400, String(nota));
+  }
+  for (const nota of [0.5, 5, null]) {
+    assert.equal((await api('PUT', `/clientes/${zeca.id}`, { ...dados, nota })).corpo.nota, nota);
+  }
+
+  const { item, ordem } = await criarOrdem(1);
+  assert.equal(ordem.observacoes, '');
+  const itens = [{ itemId: item.id, quantidade: 1 }];
+  assert.equal((await api('POST', '/ordens', { ...DATAS, itens, observacoes: ' Urgente ' })).corpo.observacoes, 'Urgente');
+  await api('PUT', `/ordens/${ordem.id}/observacoes`, { observacoes: 'Entregar no sábado' });
+  // Mudar as datas não apaga a observação.
+  assert.equal((await api('PUT', `/ordens/${ordem.id}`, DATAS)).corpo.observacoes, 'Entregar no sábado');
+  assert.equal((await api('PUT', `/ordens/${ordem.id}/observacoes`, { observacoes: 'x'.repeat(2001) })).status, 400);
 });

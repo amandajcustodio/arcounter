@@ -5,12 +5,13 @@ import { FotoItem } from '../itens/foto-item';
 import { LinhaOrdem, Ordem } from '../modelos';
 import { Concluir } from './concluir';
 import { MateriaisOrdem } from './materiais-ordem';
+import { Marcacao, Pecas } from './pecas';
 import { ProgressoOrdem } from './progresso-ordem';
 
 /** Modal de fabricação: o que fazer, com quais materiais, e quanto ainda falta juntar. */
 @Component({
   selector: 'app-acompanhamento',
-  imports: [Janela, ProgressoOrdem, Concluir, FotoItem, DecimalPipe, MateriaisOrdem],
+  imports: [Janela, ProgressoOrdem, Concluir, Pecas, FotoItem, DecimalPipe, MateriaisOrdem],
   template: `
     <app-janela [titulo]="'Fabricar ordem ' + ordem().id" [larga]="true" (fechou)="fechou.emit()">
       <app-progresso-ordem [ordem]="ordem()" />
@@ -30,8 +31,14 @@ import { ProgressoOrdem } from './progresso-ordem';
                   <h3>{{ l.nome }}</h3>
                   @if (extras(l); as e) { <p class="tipo">{{ e }}</p> }
                 </div>
-                <app-concluir [linha]="l" [ocupado]="ocupado()" (mudou)="concluir.emit({ linha: l, concluidos: $event })" />
+                @if (!l.attachments.length) {
+                  <app-concluir [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [entregue]="l.entregue" [ocupado]="ocupado()"
+                    (mudou)="concluir.emit({ linha: l, concluidos: $event })" />
+                }
               </div>
+              @if (l.attachments.length) {
+                <app-pecas [linha]="l" [ocupado]="ocupado()" (marcou)="concluir.emit({ linha: l, concluidos: $event.concluidos, parte: $event.parte })" />
+              }
               @if (l.concluidos < l.quantidade) {
                 <p class="tipo legenda">Materiais que ainda faltam para {{ l.quantidade - l.concluidos === 1 ? 'esta unidade' : 'estas ' + (l.quantidade - l.concluidos) + ' unidades' }}</p>
                 <ul class="subitens">
@@ -60,7 +67,7 @@ export class Acompanhamento {
   readonly ordem = input.required<Ordem>();
   readonly ocupado = input(false);
   readonly fechou = output<void>();
-  readonly concluir = output<{ linha: LinhaOrdem; concluidos: number }>();
+  readonly concluir = output<Marcacao & { linha: LinhaOrdem }>();
   protected readonly aba = signal<'itens' | 'materiais'>('itens');
 
   protected extras(l: LinhaOrdem) {

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Backup, Catalogo, Item, NovaLinha, Ordem, Painel, Parte, Status } from './modelos';
+import { Backup, Catalogo, Cliente, Item, NovaLinha, Ordem, Painel, Parte, Status } from './modelos';
 
 type Datas = Pick<Ordem, 'dataCriacao' | 'dataPrevista'>;
 
@@ -30,12 +30,20 @@ export class Api {
   editarUpgrade = (arma: string, upgrade: string, valor: number) =>
     this.put<Catalogo>('/catalogo/upgrades', { arma, upgrade, valor });
 
+  listarClientes = () => this.get<Cliente[]>('/clientes');
+  buscarCliente = (id: number | string) => this.get<Cliente>(`/clientes/${id}`);
+  criarCliente = (dados: Omit<Cliente, 'id'>) => this.post<Cliente>('/clientes', dados);
+  editarCliente = (id: number, dados: Omit<Cliente, 'id'>) => this.put<Cliente>(`/clientes/${id}`, dados);
+  excluirCliente = (id: number) => this.delete<void>(`/clientes/${id}`);
+
   painel = (inicio: string, fim: string) => this.get<Painel>(`/painel?inicio=${inicio}&fim=${fim}`);
 
   listarOrdens = () => this.get<Ordem[]>('/ordens');
   buscarOrdem = (id: number | string) => this.get<Ordem>(`/ordens/${id}`);
-  criarOrdem = (dados: Datas & { itens: NovaLinha[] }) => this.post<Ordem>('/ordens', dados);
+  criarOrdem = (dados: Datas & { itens: NovaLinha[]; clienteId: number | null; observacoes: string }) => this.post<Ordem>('/ordens', dados);
   editarOrdem = (id: number, datas: Datas) => this.put<Ordem>(`/ordens/${id}`, datas);
+  mudarObservacoes = (id: number, observacoes: string) => this.put<Ordem>(`/ordens/${id}/observacoes`, { observacoes });
+  mudarCliente = (id: number, clienteId: number | null) => this.put<Ordem>(`/ordens/${id}/cliente`, { clienteId });
   mudarStatus = (id: number, status: Status) => this.put<Ordem>(`/ordens/${id}/status`, { status });
   excluirOrdem = (id: number) => this.delete<void>(`/ordens/${id}`);
 
@@ -43,8 +51,9 @@ export class Api {
     this.post<Ordem>(`/ordens/${ordemId}/itens`, linha);
   editarLinha = (id: number, dados: Partial<NovaLinha> & { atualizarValores?: true }) =>
     this.put<Ordem>(`/ordem-itens/${id}`, dados);
-  concluir = (id: number, concluidos: number) =>
-    this.put<Ordem>(`/ordem-itens/${id}/concluidos`, { concluidos });
+  /** Com "parte", marca só a arma ou só um attachment. */
+  concluir = (id: number, concluidos: number, parte?: string | number) =>
+    this.put<Ordem>(`/ordem-itens/${id}/concluidos`, { concluidos, parte });
   excluirLinha = (id: number) => this.delete<Ordem>(`/ordem-itens/${id}`);
 
   entregar = (linhaId: number, quantidade: number) =>

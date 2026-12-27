@@ -1,23 +1,21 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { Passos } from '../comum/passos';
-import { LinhaOrdem } from '../modelos';
 
-/** Checkbox do item principal. Com mais de uma unidade, também dá para marcar uma parte. */
+/** Marca um item, ou uma peça dele, como pronto. Com mais de uma unidade, também dá para marcar uma parte. */
 @Component({
   selector: 'app-concluir',
   imports: [DecimalPipe, Passos],
   template: `
     <label>
-      <input #caixa type="checkbox" [checked]="linha().concluidos === linha().quantidade"
-        [indeterminate]="linha().concluidos > 0 && linha().concluidos < linha().quantidade" [disabled]="ocupado()"
-        [attr.aria-label]="'Concluir ' + linha().nome" (change)="alternar(caixa)" />
-      <span>{{ linha().quantidade === 1 ? 'Pronto' : 'Todos' }}</span>
+      <input #caixa type="checkbox" [checked]="todos()" [indeterminate]="feitos() > 0 && !todos()" [disabled]="ocupado()"
+        [attr.aria-label]="'Concluir ' + nome()" (change)="alternar(caixa)" />
+      <span>{{ quantidade() === 1 ? 'Pronto' : 'Todos' }}</span>
     </label>
-    @if (linha().quantidade > 1) {
-      <app-passos [min]="linha().entregue" [max]="linha().quantidade" [valor]="linha().concluidos" [desativado]="ocupado()"
-        [rotulo]="'Unidades concluídas de ' + linha().nome" (mudou)="mudou.emit($event)" />
-      <span class="de">de {{ linha().quantidade | number }}</span>
+    @if (quantidade() > 1) {
+      <app-passos [min]="entregue()" [max]="quantidade()" [valor]="feitos()" [desativado]="ocupado()"
+        [rotulo]="'Unidades concluídas de ' + nome()" (mudou)="mudou.emit($event)" />
+      <span class="de">de {{ quantidade() | number }}</span>
     }
   `,
   styles: `
@@ -27,15 +25,19 @@ import { LinhaOrdem } from '../modelos';
   `,
 })
 export class Concluir {
-  readonly linha = input.required<LinhaOrdem>();
+  readonly nome = input.required<string>();
+  readonly feitos = input.required<number>();
+  readonly quantidade = input.required<number>();
+  /** O que já foi entregue não pode ser desmarcado. */
+  readonly entregue = input(0);
   readonly ocupado = input(false);
   readonly mudou = output<number>();
+  protected readonly todos = computed(() => this.feitos() === this.quantidade());
 
   protected alternar(caixa: HTMLInputElement) {
-    const { concluidos, quantidade, entregue } = this.linha();
     // O estado da caixa segue o que o servidor gravar.
-    caixa.checked = concluidos === quantidade;
-    caixa.indeterminate = concluidos > 0 && concluidos < quantidade;
-    this.mudou.emit(concluidos === quantidade ? entregue : quantidade);
+    caixa.checked = this.todos();
+    caixa.indeterminate = this.feitos() > 0 && !this.todos();
+    this.mudou.emit(this.todos() ? this.entregue() : this.quantidade());
   }
 }

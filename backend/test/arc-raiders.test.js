@@ -402,3 +402,59 @@ test('banco da primeira versão é migrado sem perder valores, entregas ou datas
   await migrado.fechar();
   fs.rmSync(pasta, { recursive: true, force: true });
 });
+
+test('arma e attachments são concluídos separados, e a unidade só fica pronta com todos', async () => {
+  const [cano, coronha] = [id('Shotgun Choke I'), id('Padded Stock')];
+  let ordem = await novaOrdem([{ itemId: id('Il Toro 1'), quantidade: 2, valorBase: 1000, attachments: [cano, coronha] }]);
+  const linhaId = ordem.itens[0].id;
+  const marcar = async (concluidos, parte) => {
+    const r = await api('PUT', `/ordem-itens/${linhaId}/concluidos`, { concluidos, parte });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    ordem = r.corpo;
+  };
+  const estado = () => {
+    const [l] = ordem.itens;
+    return [l.itemConcluidos, ...l.attachments.map((a) => a.concluidos), l.concluidos, ordem.status];
+  };
+  const falta = () => ordem.materiais.reduce((s, m) => s + m.restante, 0);
+  assert.deepEqual(estado(), [0, 0, 0, 0, 'pendente']);
+  const tudo = falta();
+
+  await marcar(2, 'arma');
+  assert.deepEqual(estado(), [2, 0, 0, 0, 'em_andamento'], 'só a arma pronta não conclui a unidade');
+  assert.equal(ordem.itens[0].valorConcluido, 0);
+  const semArma = falta();
+  assert.ok(semArma > 0 && semArma < tudo, 'os materiais da arma saem, os dos attachments ficam');
+  const [a, b] = ordem.itens[0].attachments.map((x) => x.itemId);
+  await marcar(2, a);
+  await marcar(1, b);
+  assert.deepEqual(estado(), [2, 2, 1, 1, 'em_andamento']);
+  await marcar(2, b);
+  assert.deepEqual(estado(), [2, 2, 2, 2, 'concluida']);
+  assert.equal(falta(), 0);
+  await marcar(0, b);
+  assert.deepEqual(estado(), [2, 2, 0, 0, 'em_andamento']);
+
+  await recusa(api('PUT', `/ordem-itens/${linhaId}/concluidos`, { concluidos: 1, parte: 999999 }), /não está mais/);
+  await recusa(api('PUT', `/ordem-itens/${linhaId}/concluidos`, { concluidos: 3, parte: 'arma' }), /pedidos 2/);
+  await recusa(api('PUT', `/ordem-itens/${linhaId}`, { quantidade: 1 }), /concluídos 2/);
+
+  // Entregar conta como tudo feito nas unidades entregues, e nenhuma peça volta abaixo disso.
+  ordem = (await api('POST', `/ordem-itens/${linhaId}/entregas`, { quantidade: 1 })).corpo;
+  assert.deepEqual(estado(), [2, 2, 1, 1, 'em_andamento']);
+  await recusa(api('PUT', `/ordem-itens/${linhaId}/concluidos`, { concluidos: 0, parte: b }), /entregues 1/);
+
+  // Tirar o attachment que faltava conclui a arma; colocar de volta reabre, menos no que já foi entregue.
+  ordem = (await api('PUT', `/ordem-itens/${linhaId}`, { attachments: [a] })).corpo;
+  assert.deepEqual(estado(), [2, 2, 2, 'concluida']);
+  ordem = (await api('PUT', `/ordem-itens/${linhaId}`, { attachments: [a, b] })).corpo;
+  assert.deepEqual(ordem.itens[0].attachments.map((x) => x.concluidos).sort(), [1, 2]);
+  assert.deepEqual([ordem.itens[0].concluidos, ordem.status], [1, 'em_andamento']);
+
+  // Sem "parte", marca a arma inteira.
+  await marcar(2);
+  assert.deepEqual(estado(), [2, 2, 2, 2, 'concluida']);
+  // Sem attachments, tudo segue como antes.
+  ordem = (await api('PUT', `/ordem-itens/${linhaId}`, { attachments: [] })).corpo;
+  assert.deepEqual(estado(), [2, 2, 'concluida']);
+});

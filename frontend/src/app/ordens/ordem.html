@@ -10,9 +10,16 @@
             [desativado]="ocupado()" (mudou)="mudarStatus(o, $event)" />
         </div>
         <p class="datas-ordem">
+          @if (o.cliente; as c) {
+            <span><span class="apagado">Cliente:</span>&ngsp;<a [routerLink]="['/clientes', c.id]">{{ c.nome }}</a></span>
+          }
+          <button type="button" class="link" (click)="mudandoCliente.set(true)">{{ o.cliente ? 'Trocar cliente' : 'Escolher cliente' }}</button>
+        </p>
+        <p class="datas-ordem">
           <span [class.atrasada]="r.atrasada">Entrega em {{ o.dataPrevista | date: 'dd/MM/yyyy' }}@if (prazo(o); as p) { ({{ p }}) }</span>
           <span class="apagado">Criada em {{ o.dataCriacao | date: 'dd/MM/yyyy' }}</span>
           <button type="button" class="link" (click)="abrirDatas(o)">Mudar datas</button>
+          @if (!o.observacoes) { <button type="button" class="link" (click)="observacoes.set('')">Adicionar observações</button> }
         </p>
       </div>
       <p class="total-ordem"><span>Total da ordem</span><strong>{{ r.valorTotal | reais }}</strong></p>
@@ -25,6 +32,16 @@
         </app-menu>
       </div>
     </div>
+
+    @if (o.observacoes) {
+      <section class="cartao notas">
+        <div>
+          <h3>Observações</h3>
+          <p class="texto-livre">{{ o.observacoes }}</p>
+        </div>
+        <button type="button" class="botao so-icone" title="Editar observações" aria-label="Editar observações" (click)="observacoes.set(o.observacoes)"><app-icone nome="editar" /></button>
+      </section>
+    }
 
     @if (podeConcluir()) {
       <p class="lembrete">
@@ -61,8 +78,14 @@
               @if (l.observacao) { <p class="tipo">“{{ l.observacao }}”</p> }
             </div>
             <div class="coluna">
-              <p class="tipo">Fabricados</p>
-              <app-concluir [linha]="l" [ocupado]="ocupado()" (mudou)="concluir(l, $event)" />
+              @if (l.attachments.length) {
+                <p class="tipo">Armas completas</p>
+                <p><strong>{{ l.concluidos | number }} de {{ l.quantidade | number }}</strong></p>
+              } @else {
+                <p class="tipo">Fabricados</p>
+                <app-concluir [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [entregue]="l.entregue" [ocupado]="ocupado()"
+                  (mudou)="concluir(l, { concluidos: $event })" />
+              }
             </div>
             <div class="coluna">
               <p class="tipo">Entregues: {{ l.entregue | number }} de {{ l.quantidade | number }}</p>
@@ -83,6 +106,7 @@
               <button type="button" class="botao so-icone apagar" title="Remover da ordem" [attr.aria-label]="'Remover ' + l.nome + ' da ordem'" (click)="removerLinha(l)"><app-icone nome="excluir" /></button>
             </div>
           </div>
+          @if (l.attachments.length) { <app-pecas [linha]="l" [ocupado]="ocupado()" (marcou)="concluir(l, $event)" /> }
           <details>
             <summary>Materiais e valores</summary>
             <div class="detalhes">
@@ -185,17 +209,37 @@
     </app-janela>
   }
 
+  @if (observacoes() !== null) {
+    <app-janela titulo="Observações da ordem" (fechou)="observacoes.set(null)">
+      <form class="formulario" (submit)="$event.preventDefault(); salvarObservacoes(o)">
+        <textarea rows="6" maxlength="2000" aria-label="Observações" [value]="observacoes()" (input)="observacoes.set($any($event.target).value)"></textarea>
+        <div class="rodape-janela"><button type="submit" class="botao primario" [disabled]="ocupado()">Salvar observações</button></div>
+      </form>
+    </app-janela>
+  }
+
+  @if (mudandoCliente()) {
+    <app-janela titulo="Cliente da ordem" (fechou)="mudandoCliente.set(false)">
+      <app-campo-cliente [valor]="o.cliente?.id ?? null" [ocupado]="ocupado()" (mudou)="mudarCliente(o, $event)" />
+      <p class="ajuda dica">A escolha é salva na hora.</p>
+    </app-janela>
+  }
+
   @if (imprimindo()) {
     <app-janela titulo="Imprimir ou salvar em PDF" (fechou)="imprimindo.set(false)">
       <label class="marcar">
         <input type="checkbox" [checked]="comMateriais()" (change)="comMateriais.set($any($event.target).checked)" />
-        Incluir o total de materiais
+        Materiais embaixo de cada item
+      </label>
+      <label class="marcar dica">
+        <input type="checkbox" [checked]="comTotal()" (change)="comTotal.set($any($event.target).checked)" />
+        Total de materiais da ordem, no fim
       </label>
       <p class="ajuda dica">Para gerar o arquivo, escolha "Salvar como PDF" no lugar da impressora, na janela que vai abrir.</p>
       <div class="rodape-janela"><button type="button" class="botao primario" (click)="imprimir()"><app-icone nome="imprimir" />Continuar</button></div>
     </app-janela>
   }
-  <app-folha-ordem [ordem]="o" [materiais]="comMateriais()" />
+  <app-folha-ordem [ordem]="o" [materiais]="comMateriais()" [total]="comTotal()" />
 } @else {
   <p class="vazio">Carregando a ordem…</p>
 }
