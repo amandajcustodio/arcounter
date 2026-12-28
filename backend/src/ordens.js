@@ -24,7 +24,7 @@ function proximoStatus({ status, manual }, completa, iniciada) {
 
 /** Carrega as ordens com os valores calculados. Sem id, traz todas. */
 async function carregarOrdens(consultar, id = null) {
-  const [ordens, linhas, entregas] = await Promise.all([
+  const [ordens, linhas, entregas, guardados] = await Promise.all([
     consultar(
       `SELECT o.id, o.data_criacao AS "dataCriacao", o.data_prevista AS "dataPrevista", o.status, o.status_manual AS "statusManual", o.observacoes,
               CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('id', c.id, 'nome', c.nome) END AS cliente
@@ -47,8 +47,15 @@ async function carregarOrdens(consultar, id = null) {
        WHERE $1::int IS NULL OR oi.ordem_id = $1 ORDER BY e.data DESC, e.id DESC`,
       [id],
     ),
+    consultar(
+      `SELECT g.ordem_item_id AS "linhaId", c.id, c.nome, c.plataforma, g.quantidade
+       FROM ordem_item_contas g JOIN contas c ON c.id = g.conta_id JOIN ordem_itens oi ON oi.id = g.ordem_item_id
+       WHERE $1::int IS NULL OR oi.ordem_id = $1 ORDER BY lower(c.nome), c.id`,
+      [id],
+    ),
   ]);
   const entregasPorLinha = Map.groupBy(entregas, (e) => e.linhaId);
+  const guardadosPorLinha = Map.groupBy(guardados, (g) => g.linhaId);
   const linhasPorOrdem = Map.groupBy(linhas, (l) => l.ordemId);
 
   return ordens.map((ordem) => ({
@@ -72,6 +79,7 @@ async function carregarOrdens(consultar, id = null) {
         entregue,
         restante: linha.quantidade - entregue,
         entregas: historico,
+        contas: (guardadosPorLinha.get(linha.id) ?? []).map(({ linhaId, ...c }) => c),
       };
     }),
   }));
@@ -163,7 +171,11 @@ function rotasOrdens(db) {
       'SELECT COALESCE(SUM(quantidade), 0)::int AS entregue FROM entregas WHERE ordem_item_id = $1',
       [id],
     );
-    return { ...linha, entregue, ordem };
+    const [{ guardado }] = await consultar(
+      'SELECT COALESCE(SUM(quantidade), 0)::int AS guardado FROM ordem_item_contas WHERE ordem_item_id = $1',
+      [id],
+    );
+    return { ...linha, entregue, guardado, ordem };
   };
 
   const validarDatas = (corpo = {}) => {
@@ -303,6 +315,9 @@ function rotasOrdens(db) {
       if (quantidade < linha.entregue) {
         throw new ErroHttp(400, `Já foram entregues ${linha.entregue}. A quantidade não pode ser menor que isso.`);
       }
+      if (quantidade < linha.guardado) {
+        throw new ErroHttp(400, `Há ${linha.guardado} guardados nas contas. Mude isso antes de diminuir a quantidade.`);
+      }
 
       let { attachments, upgrades } = linha;
       if (corpo.attachments !== undefined || corpo.upgrades !== undefined || corpo.atualizarValores === true) {
@@ -363,6 +378,32 @@ function rotasOrdens(db) {
       for (const parte of partes) feitos[parte] = concluidos;
       await gravarFeitos(consultar, linha, feitos);
       await atualizarStatus(consultar, linha.ordemId, linha.ordem);
+      return linha.ordemId;
+    });
+    res.json(await buscarOrdem(ordemId));
+  });
+
+  /** Em que contas do jogo o item está. A lista enviada substitui a anterior; o que não está em conta nenhuma fica de fora. */
+  rotas.put('/ordem-itens/:id/contas', async (req, res) => {
+    const contas = lista(req.body?.contas, 'as contas', 500).map((c) => ({
+      contaId: inteiro(c?.contaId, 'a conta', 1),
+      quantidade: inteiro(c?.quantidade, 'a quantidade em cada conta', 1),
+    }));
+    if (new Set(contas.map((c) => c.contaId)).size < contas.length) throw new ErroHttp(400, 'Cada conta só pode aparecer uma vez.');
+    const ordemId = await db.transacao(async (consultar) => {
+      const linha = await travarLinha(consultar, idDaRota(req.params.id));
+      const total = contas.reduce((soma, c) => soma + c.quantidade, 0);
+      if (total > linha.quantidade) {
+        throw new ErroHttp(400, `A soma das contas (${total}) passa da quantidade do item (${linha.quantidade}).`);
+      }
+      await consultar('DELETE FROM ordem_item_contas WHERE ordem_item_id = $1', [linha.id]);
+      const gravadas = await consultar(
+        `INSERT INTO ordem_item_contas (ordem_item_id, conta_id, quantidade)
+         SELECT $1, c.id, n.quantidade FROM jsonb_to_recordset($2::jsonb) AS n("contaId" int, quantidade int)
+         JOIN contas c ON c.id = n."contaId" RETURNING conta_id`,
+        [linha.id, JSON.stringify(contas)],
+      );
+      if (gravadas.length < contas.length) throw new ErroHttp(400, 'Uma das contas não existe mais. Recarregue a página.');
       return linha.ordemId;
     });
     res.json(await buscarOrdem(ordemId));

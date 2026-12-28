@@ -143,6 +143,8 @@ export interface LinhaOrdem {
   restante: number;
   lancadoEm: string;
   entregas: Entrega[];
+  /** Contas do jogo em que o item está guardado. */
+  contas: { id: number; nome: string; plataforma: string; quantidade: number }[];
   /** Só vêm quando a ordem é aberta, não na lista. */
   partes?: Parte[];
   materiais?: MaterialDaOrdem[];
@@ -163,6 +165,59 @@ export const ROTULO_STATUS: Record<Status, string> = {
   concluida: 'Concluída',
   cancelada: 'Cancelada',
 };
+
+export interface SituacaoAcesso {
+  /** Quem está com a sessão aberta. */
+  nome: string | null;
+  email: string | null;
+  /** Entrou com a senha, mas ainda não ligou o app de autenticação: não vê os dados. */
+  faltaApp: boolean;
+  /** Ninguém ativou o acesso ainda, e aqui dá para criar o primeiro usuário. */
+  primeiro: boolean;
+  /** Ninguém ativou o acesso ainda, e só o link de ativação resolve. */
+  fechado: boolean;
+}
+
+export interface Identidade {
+  nome: string;
+  email: string;
+}
+export type Entrada = Identidade & { faltaApp: boolean };
+/** O link vai por e-mail; quando não dá, volta para o administrador mandar de outro jeito. */
+export interface EnvioConvite {
+  enviadoPara?: string;
+  convite?: string;
+}
+
+export interface DadosAutenticador {
+  segredo: string;
+  uri: string;
+  qr: string;
+}
+
+export interface UsuarioAcesso extends Identidade {
+  id: number;
+  criadoEm: string;
+  /** Já criou a senha e ligou o app. */
+  ativo: boolean;
+  voce: boolean;
+}
+
+export interface ContaAcesso extends Identidade {
+  administrador: boolean;
+  codigosRestantes: number;
+  confirmada: boolean;
+  /** Vazia para quem não é administrador. */
+  usuarios: UsuarioAcesso[];
+}
+
+/** Conta do jogo usada para farmar. */
+export interface Conta {
+  id: number;
+  nome: string;
+  plataforma: string;
+  email: string;
+}
 
 export interface Cliente {
   id: number;

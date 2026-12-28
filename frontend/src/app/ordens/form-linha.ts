@@ -97,7 +97,7 @@ export class FormLinha implements OnInit {
   protected readonly arma = computed(() => this.catalogo().armas.find((a) => a.id === this.item().arma));
   protected readonly minimo = computed(() => {
     const gravada = this.inicial()?.gravada;
-    return Math.max(1, gravada?.entregue ?? 0, ...(gravada ? pecasDaLinha(gravada).map((p) => p.feitos) : []));
+    return Math.max(1, gravada?.entregue ?? 0, (gravada?.contas ?? []).reduce((soma, c) => soma + c.quantidade, 0), ...(gravada ? pecasDaLinha(gravada).map((p) => p.feitos) : []));
   });
   protected readonly podeGuardarPreco = computed(
     () => !this.inicial()?.gravada && !!this.valorBase() && this.valorBase() !== this.item().valorVenda,

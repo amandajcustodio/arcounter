@@ -68,6 +68,9 @@ strong { font-weight: 600; }
 .topo nav a.ativo { color: var(--texto); font-weight: 600; background: var(--realce); }
 .topo nav a.ativo app-icone { color: var(--amarelo); }
 
+.quem { display: flex; align-items: center; gap: 0.4rem; min-height: 2.6rem; margin-left: auto; color: var(--apagado); text-decoration: none; }
+.quem:hover { color: var(--texto); }
+
 main { max-width: var(--largura); min-height: 70vh; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
 .creditos { max-width: var(--largura); margin: 0 auto; padding: 1rem 1.25rem calc(2rem + var(--barra-baixo)); color: var(--apagado); font-size: 0.9rem; }
 .cabecalho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
@@ -101,6 +104,7 @@ section.cartao { margin-bottom: 1.25rem; }
 .icones { display: flex; }
 .botao:disabled { opacity: 0.45; cursor: default; }
 .link { padding: 0.25rem 0; font: inherit; color: var(--ciano); text-align: left; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; cursor: pointer; }
+.link:disabled { opacity: 0.45; cursor: default; }
 .link.perigo { color: var(--vermelho); }
 .nome { padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
 .nome:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -295,6 +299,10 @@ dialog .vitrine button { background: var(--painel-alto); }
 .contas dd { margin: 0; white-space: nowrap; }
 .contas .soma-linha { font-weight: 600; border-top: 1px solid var(--borda); }
 .contas .soma-linha dt { color: inherit; }
+
+/* Contas do jogo */
+.guardado { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; margin-top: 0.75rem; }
+.guardado .etiqueta { margin: 0; }
 
 /* Fabricação e entregas */
 .fabricar { padding: 1rem 0; border-top: 1px solid var(--borda); }

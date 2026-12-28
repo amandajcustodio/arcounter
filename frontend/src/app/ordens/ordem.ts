@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
 import { CampoCliente } from '../clientes/campo-cliente';
+import { Guardar } from '../contas/guardar';
 import { Icone } from '../comum/icone';
 import { Janela } from '../comum/janela';
 import { Menu } from '../comum/menu';
@@ -30,7 +31,7 @@ import { ProgressoOrdem } from './progresso-ordem';
   selector: 'app-ordem',
   imports: [
     RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Concluir, Pecas, FolhaOrdem,
-    Icone, Menu, CampoCliente, Entregas, EscolherItem, MateriaisOrdem,
+    Icone, Menu, CampoCliente, Guardar, Entregas, EscolherItem, MateriaisOrdem,
   ],
   templateUrl: './ordem.html',
 })
@@ -57,6 +58,7 @@ export class OrdemPagina implements OnInit {
   protected readonly escolhendo = signal(false);
   protected readonly configurando = signal<Entrada | null>(null);
   protected readonly entregando = signal<number | null>(null);
+  protected readonly guardando = signal<number | null>(null);
   protected readonly linhaEmEdicao = signal<LinhaOrdem | null>(null);
   protected readonly imprimindo = signal(false);
   /** Texto em edição; null com a janela fechada. */
@@ -89,6 +91,7 @@ export class OrdemPagina implements OnInit {
     );
   });
   protected readonly linhaEntregando = computed(() => this.ordem()?.itens.find((l) => l.id === this.entregando()));
+  protected readonly linhaGuardando = computed(() => this.ordem()?.itens.find((l) => l.id === this.guardando()));
   protected readonly naOrdem = computed(() => {
     const mapa = new Map<number, number>();
     for (const l of this.ordem()?.itens ?? []) mapa.set(l.itemId, (mapa.get(l.itemId) ?? 0) + l.quantidade);
@@ -172,6 +175,14 @@ export class OrdemPagina implements OnInit {
   protected async concluir(linha: LinhaOrdem, { concluidos, parte }: Marcacao) {
     // A própria tela já mostra a mudança, então não há aviso.
     await this.aplicar(this.api.concluir(linha.id, concluidos, parte));
+  }
+
+  protected guardado(linha: LinhaOrdem) {
+    return linha.contas.reduce((soma, c) => soma + c.quantidade, 0);
+  }
+
+  protected async guardar(linha: LinhaOrdem, contas: { contaId: number; quantidade: number }[]) {
+    if (await this.aplicar(this.api.guardarLinha(linha.id, contas), 'Contas do item atualizadas.')) this.guardando.set(null);
   }
 
   protected async removerLinha(linha: LinhaOrdem) {

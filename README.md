@@ -47,7 +47,7 @@ A Embark não oferece uma API pública. O catálogo cruza três bases da comunid
 No computador, em `backend/data/`: o banco (`banco/`) e as fotos (`uploads/`).
 Para fazer backup, pare o servidor e copie essa pasta.
 
-O servidor local só aceita acesso do próprio computador, porque não há login.
+O servidor local só aceita acesso do próprio computador, e nele o primeiro usuário é criado pela própria tela.
 
 ## Publicação no Vercel
 
@@ -58,7 +58,28 @@ O `vercel.json` já configura o site e a API (`api/index.js`). O projeto no Verc
 
 As tabelas são criadas sozinhas no primeiro acesso. Os dados online são separados dos locais.
 
-**Atenção:** a versão online não tem senha. Quem tiver o link pode ver, alterar e apagar tudo.
+Depois de publicar pela primeira vez, crie o primeiro usuário com o comando abaixo, na pasta `backend` e com a `DATABASE_URL`
+do site no ambiente. Até ele ativar o acesso, ninguém entra.
+
+    npm run usuario -- "Nome da Pessoa" email@exemplo.com https://endereco-do-site
+
+Para o sistema mandar os links por e-mail, crie no Vercel as variáveis `EMAIL_USUARIO` (um Gmail) e `EMAIL_SENHA` (uma "senha de
+app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 465). Sem elas, o link aparece na tela para copiar.
+
+## Acesso
+
+- Para entrar, são necessários e-mail, senha e um código do app de autenticação (ou um dos 8 códigos de recuperação).
+  Cada código vale uma vez. A sessão dura 30 dias.
+- Cada usuário tem os próprios dados: ordens (numeradas a partir de 1), clientes, contas, preços, catálogo e backups.
+  No banco, eles ficam em um schema separado, `dados_<id do usuário>`. O que existia antes do login é do primeiro usuário.
+- O primeiro usuário é o administrador. Em "Acesso" (no alto da tela), ele adiciona e exclui os outros, sem ver os dados
+  deles. Excluir um usuário apaga tudo o que é dele.
+- Todo usuário recebe um link, que vale 7 dias e uma única vez. Com ele, cria a senha e já entra, mas só vê os dados depois
+  de ligar o app de autenticação.
+- Quem perder o celular entra com um código de recuperação e troca o app em "Acesso". Sem os códigos, o administrador cria
+  um link novo, e os dados continuam. Se foi o administrador quem perdeu, rode de novo o comando acima com o e-mail dele.
+- Dez tentativas erradas em 15 minutos bloqueiam aquele endereço de internet até o tempo passar.
+- As fotos dos itens ficam em endereços públicos, sem login.
 
 ## Regras
 
@@ -67,6 +88,8 @@ As tabelas são criadas sozinhas no primeiro acesso. Os dados online são separa
 - Um item que está em alguma ordem não pode ser excluído do cadastro.
 - Uma ordem pode ter um cliente. Excluir o cliente não apaga as ordens dele; elas ficam sem cliente.
 - O total comprado por um cliente soma as ordens dele, menos as canceladas. O sistema não registra pagamentos.
+- Cada item da ordem pode estar guardado em uma ou mais contas do jogo; a soma não passa da quantidade pedida.
+  Excluir uma conta não mexe nas ordens, só tira o que estava guardado nela.
 - Um item oculto sai do catálogo e da escolha de itens, mas continua nas ordens e receitas em que já está.
   Uma arma é ocultada com todos os níveis.
 - Os valores ficam gravados na ordem quando o item é adicionado. Mudar o cadastro não altera ordens existentes;

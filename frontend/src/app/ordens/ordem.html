@@ -14,12 +14,12 @@
             <span><span class="apagado">Cliente:</span>&ngsp;<a [routerLink]="['/clientes', c.id]">{{ c.nome }}</a></span>
           }
           <button type="button" class="link" (click)="mudandoCliente.set(true)">{{ o.cliente ? 'Trocar cliente' : 'Escolher cliente' }}</button>
+          @if (!o.observacoes) { <button type="button" class="link" (click)="observacoes.set('')">Adicionar observações</button> }
         </p>
         <p class="datas-ordem">
           <span [class.atrasada]="r.atrasada">Entrega em {{ o.dataPrevista | date: 'dd/MM/yyyy' }}@if (prazo(o); as p) { ({{ p }}) }</span>
           <span class="apagado">Criada em {{ o.dataCriacao | date: 'dd/MM/yyyy' }}</span>
           <button type="button" class="link" (click)="abrirDatas(o)">Mudar datas</button>
-          @if (!o.observacoes) { <button type="button" class="link" (click)="observacoes.set('')">Adicionar observações</button> }
         </p>
       </div>
       <p class="total-ordem"><span>Total da ordem</span><strong>{{ r.valorTotal | reais }}</strong></p>
@@ -107,6 +107,14 @@
             </div>
           </div>
           @if (l.attachments.length) { <app-pecas [linha]="l" [ocupado]="ocupado()" (marcou)="concluir(l, $event)" /> }
+          <div class="guardado">
+            @if (l.contas.length) {
+              <span class="tipo">Guardado em</span>
+              @for (c of l.contas; track c.id) { <span class="etiqueta" [title]="c.plataforma"><strong>{{ c.quantidade | number }}x</strong> {{ c.nome }}</span> }
+              @if (l.quantidade - guardado(l); as falta) { <span class="tipo">{{ falta | number }} sem conta</span> }
+            }
+            <button type="button" class="link" [attr.aria-label]="(l.contas.length ? 'Mudar contas de ' : 'Informar em que conta está ') + l.nome" (click)="guardando.set(l.id)">{{ l.contas.length ? 'Mudar contas' : 'Informar em que conta está' }}</button>
+          </div>
           <details>
             <summary>Materiais e valores</summary>
             <div class="detalhes">
@@ -207,6 +215,10 @@
         <div class="rodape-janela"><button type="submit" class="botao primario" [disabled]="ocupado()">Salvar datas</button></div>
       </form>
     </app-janela>
+  }
+
+  @if (linhaGuardando(); as l) {
+    <app-guardar [linha]="l" [ocupado]="ocupado()" (salvou)="guardar(l, $event)" (fechou)="guardando.set(null)" />
   }
 
   @if (observacoes() !== null) {

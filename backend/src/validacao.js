@@ -75,4 +75,11 @@ function momento(valor, campo) {
   return data.toISOString();
 }
 
-module.exports = { ErroHttp, texto, inteiro, centavos, idDaRota, dia, momento, textoLivre, lista };
+/** Pode ficar vazio; quem exige um e-mail confere antes. */
+function email(valor) {
+  const limpo = textoLivre(valor, 'o e-mail', 200);
+  if (limpo && !/^[^\s@]+@[^\s@]+$/.test(limpo)) throw new ErroHttp(400, 'Confira o e-mail.');
+  return limpo;
+}
+
+module.exports = { ErroHttp, texto, email, inteiro, centavos, idDaRota, dia, momento, textoLivre, lista };

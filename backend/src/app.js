@@ -1,24 +1,56 @@
 const express = require('express');
 const multer = require('multer');
+const { criarAcesso } = require('./acesso');
 const { rotasItens } = require('./itens');
 const { rotasOrdens } = require('./ordens');
 const { rotasClientes } = require('./clientes');
-const { rotasCatalogo } = require('./catalogo');
+const { prepararCatalogo, rotasCatalogo } = require('./catalogo');
 const { rotasBackups } = require('./backups');
+const { rotasContas } = require('./contas');
 const { rotasPainel } = require('./painel');
 const { ErroHttp } = require('./validacao');
 
-/** Monta a API. "servirArquivos" recebe o app para incluir fotos e site no uso local. */
-function criarApp({ db, fotos, servirArquivos, catalogo }) {
+/**
+ * Monta a API. "servirArquivos" recebe o app para incluir fotos e site no uso local.
+ * "preparar" preenche a área de um usuário no primeiro acesso dele desde que o servidor subiu.
+ */
+function criarApp({ db, fotos, servirArquivos, catalogo, acesso, preparar = prepararCatalogo }) {
   const app = express();
+  const { rotas: rotasAcesso, exigirEntrada } = criarAcesso(db, { ...acesso, fotos });
 
+  /** As rotas de dados são montadas para cada usuário, sobre a área dele: nenhuma recebe o banco inteiro. */
+  const montarRotas = async (usuarioId) => {
+    const area = await db.area(usuarioId);
+    await preparar(area);
+    const rotas = express.Router();
+    rotas.use('/itens', rotasItens(area, fotos));
+    rotas.use('/catalogo', rotasCatalogo(area, catalogo));
+    rotas.use('/backups', rotasBackups(area));
+    rotas.use('/clientes', rotasClientes(area));
+    rotas.use('/contas', rotasContas(area));
+    rotas.use('/painel', rotasPainel(area));
+    rotas.use(rotasOrdens(area));
+    return rotas;
+  };
+  const porUsuario = new Map();
+  const rotasDe = (usuarioId) => {
+    if (!porUsuario.has(usuarioId)) {
+      const rotas = montarRotas(usuarioId);
+      porUsuario.set(usuarioId, rotas);
+      rotas.catch(() => porUsuario.delete(usuarioId)); // tenta de novo na próxima requisição
+    }
+    return porUsuario.get(usuarioId);
+  };
+
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   app.use(express.json());
-  app.use('/api/itens', rotasItens(db, fotos));
-  app.use('/api/catalogo', rotasCatalogo(db, catalogo));
-  app.use('/api/backups', rotasBackups(db));
-  app.use('/api/clientes', rotasClientes(db));
-  app.use('/api/painel', rotasPainel(db));
-  app.use('/api', rotasOrdens(db));
+  app.use('/api/acesso', rotasAcesso);
+  // Daqui para baixo, só com senha e app. Uma rota nova já nasce protegida.
+  app.use('/api', exigirEntrada);
+  app.use('/api', async (req, res, next) => (await rotasDe(req.sessao.id))(req, res, next));
   app.use('/api', () => {
     throw new ErroHttp(404, 'Endereço não encontrado.');
   });

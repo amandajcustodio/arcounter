@@ -3,8 +3,8 @@ const path = require('node:path');
 const express = require('express');
 const { criarApp } = require('./app');
 const { abrirLocal } = require('./db');
+const { criarEnvio } = require('./email');
 const { fotosNaPasta } = require('./fotos');
-const { prepararCatalogo } = require('./catalogo');
 
 const PASTA_SITE = path.join(__dirname, '../../frontend/dist/frontend/browser');
 const pastaDados = process.env.ARCOUNTER_DADOS || path.join(__dirname, '../data');
@@ -13,9 +13,10 @@ const porta = Number(process.env.PORT) || 3000;
 
 async function iniciar() {
   const db = await abrirLocal(path.join(pastaDados, 'banco'));
-  await prepararCatalogo(db);
   const app = criarApp({
     db,
+    // Este servidor só responde ao próprio computador: o primeiro usuário é criado pela tela, e não há https.
+    acesso: { primeiroPelaTela: true, cookieSeguro: false, enviarEmail: criarEnvio() },
     fotos: fotosNaPasta(pastaUploads),
     servirArquivos(app) {
       app.use('/uploads', express.static(pastaUploads, { fallthrough: false }));
@@ -25,7 +26,7 @@ async function iniciar() {
     },
   });
 
-  // Só aceita conexões deste computador, porque o sistema não tem login.
+  // Só aceita conexões deste computador.
   const servidor = app.listen(porta, '127.0.0.1', (erro) => {
     if (erro) {
       console.error(erro.code === 'EADDRINUSE' ? `A porta ${porta} já está em uso.` : erro);

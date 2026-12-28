@@ -6,19 +6,22 @@ const os = require('node:os');
 const path = require('node:path');
 const { criarApp } = require('../src/app');
 const { abrirLocal } = require('../src/db');
+const { ACESSO, criarConta, areaDoUsuario } = require('./entrar');
+const { criarUsuario } = require('../src/acesso');
 const { prepararCatalogo, importarCatalogo } = require('../src/catalogo');
 const catalogo = require('../src/catalogo/arc-raiders.json');
 
-let db, servidor, base, itens;
+let db, area, servidor, base, itens, cookie;
 
 before(async () => {
   db = await abrirLocal();
-  await prepararCatalogo(db);
   const fotos = { salvar: async () => '/uploads/x.png', apagar: async () => {} };
-  const app = criarApp({ db, fotos, catalogo: { baixar: async () => { throw new Error('fora do ar'); } } });
+  const app = criarApp({ db, fotos, acesso: ACESSO, catalogo: { baixar: async () => { throw new Error('fora do ar'); } } });
   servidor = app.listen(0, '127.0.0.1');
   await new Promise((ok) => servidor.once('listening', ok));
   base = `http://127.0.0.1:${servidor.address().port}/api`;
+  ({ cookie } = await criarConta(base, 'teste'));
+  area = await areaDoUsuario(db);
   itens = (await api('GET', '/itens')).corpo;
 });
 after(async () => {
@@ -30,7 +33,7 @@ after(async () => {
 async function api(metodo, rota, corpo) {
   const res = await fetch(base + rota, {
     method: metodo,
-    headers: corpo ? { 'Content-Type': 'application/json' } : {},
+    headers: { cookie, ...(corpo && { 'Content-Type': 'application/json' }) },
     body: corpo && JSON.stringify(corpo),
   });
   return { status: res.status, corpo: res.status === 204 ? null : await res.json() };
@@ -110,12 +113,12 @@ test('cadastro de arma: nível no nome, níveis que existem e edição preservad
   await api('PUT', `/itens/${ferro.id}`, { descricao: 'Minha descrição', valorVenda: 990 });
   const alterado = structuredClone(catalogo);
   Object.assign(alterado.itens.find((i) => i.nome === 'Ferro 1'), { descricao: 'Do jogo', raridade: 'Nova' });
-  await importarCatalogo(db, alterado);
+  await importarCatalogo(area, alterado);
   const depois = (await api('GET', `/itens/${ferro.id}`)).corpo;
   assert.deepEqual([depois.descricao, depois.valorVenda, depois.raridade], ['Minha descrição', 990, 'Nova']);
   assert.equal((await api('GET', `/itens/${excluido.id}`)).status, 404, 'item excluído não volta');
   assert.equal((await api('GET', '/itens')).corpo.length, itens.length, 'nada duplicado');
-  await importarCatalogo(db, catalogo);
+  await importarCatalogo(area, catalogo);
 });
 
 test('materiais: soma os níveis anteriores, attachments e upgrades', async () => {
@@ -244,12 +247,12 @@ test('ocultos: a sincronização não mostra de novo, e um nível novo de arma o
   const alterado = structuredClone(catalogo);
   const novo = (jogoId, nome, arma) => ({ ...alterado.itens.find((i) => i.jogoId === `arma-${arma}-1`), jogoId, nome, nomeEn: nome, nomePt: null, composicao: [] });
   alterado.itens.push(novo('arma-ferro-9', 'Ferro teste', 'ferro'), novo('arma-kettle-9', 'Kettle teste', 'kettle'));
-  await importarCatalogo(db, alterado);
+  await importarCatalogo(area, alterado);
   const ocultos = (await api('GET', '/itens')).corpo.filter((i) => i.oculto);
   assert.deepEqual(ocultos.map((i) => i.jogoId).sort(), [...ferros.map((i) => i.jogoId), 'arma-ferro-9'].sort());
   await recusa(api('PUT', '/itens/ocultos', { ids: ['x'], oculto: true }), /Confira/);
   await api('PUT', '/itens/ocultos', { ids: ocultos.map((i) => i.id), oculto: false });
-  await db.consultar(`DELETE FROM itens WHERE jogo_id IN ('arma-ferro-9', 'arma-kettle-9')`);
+  await area.consultar(`DELETE FROM itens WHERE jogo_id IN ('arma-ferro-9', 'arma-kettle-9')`);
 });
 
 test('backup: feito antes de sincronizar, e voltar a ele desfaz o catálogo sem mexer nas ordens', async () => {
@@ -261,7 +264,7 @@ test('backup: feito antes de sincronizar, e voltar a ele desfaz o catálogo sem 
   const novo = (jogoId, composicao = []) => ({ ...modelo, jogoId, nome: jogoId, nomeEn: jogoId, nomePt: null, composicao });
   alterado.itens.find((i) => i.nome === 'Oil').raridade = 'Quebrada';
   alterado.itens.push(novo('material-novo'), novo('usado', [{ jogoId: 'material-novo', nome: 'material-novo', quantidade: 2 }]), novo('sem-uso'));
-  await importarCatalogo(db, alterado);
+  await importarCatalogo(area, alterado);
   const [{ id: backup, motivo }] = (await api('GET', '/backups')).corpo;
   assert.equal(motivo, 'Antes de buscar novidades');
 
@@ -283,7 +286,7 @@ test('backup: feito antes de sincronizar, e voltar a ele desfaz o catálogo sem 
 
   // Voltar também é desfeito, e o que saiu entra de novo na próxima sincronização.
   assert.equal((await api('GET', '/backups')).corpo[0].motivo, 'Antes de voltar a um backup');
-  await importarCatalogo(db, alterado);
+  await importarCatalogo(area, alterado);
   assert.ok((await api('GET', '/itens')).corpo.some((i) => i.jogoId === 'sem-uso'));
   const maisNovo = (await api('GET', '/backups')).corpo.find((b) => b.motivo === 'Antes de voltar a um backup');
   assert.equal((await api('POST', `/backups/${maisNovo.id}/restaurar`)).status, 200);
@@ -329,7 +332,7 @@ test('backup: guarda só os 10 últimos, não apaga o que está sendo usado e d�
 
 test('fontes fora do ar: o cadastro continua como está', async () => {
   const antes = (await api('GET', '/itens')).corpo.length;
-  await db.consultar(`UPDATE catalogo SET sincronizado_em = '2020-01-01T00:00:00.000Z'`);
+  await area.consultar(`UPDATE catalogo SET sincronizado_em = '2020-01-01T00:00:00.000Z'`);
   const erro = console.error;
   console.error = () => {};
   assert.equal((await api('POST', '/catalogo/sincronizar')).status, 502);
@@ -348,20 +351,20 @@ test('nomes em inglês já gravados são traduzidos, sem tocar em valores nem no
   await api('PUT', `/itens/${meu}`, { nome: 'Meu óleo' });
 
   // Volta o banco ao que era antes da tradução.
-  await db.consultar(`UPDATE itens SET nome = nome_en WHERE jogo_id IS NOT NULL AND id <> $1`, [meu]);
-  await db.consultar(`UPDATE catalogo SET dados = dados - 'traducao'`);
-  const [gravada] = await db.consultar('SELECT attachments, upgrades, registro FROM ordem_itens WHERE id = $1', [linha]);
+  await area.consultar(`UPDATE itens SET nome = nome_en WHERE jogo_id IS NOT NULL AND id <> $1`, [meu]);
+  await area.consultar(`UPDATE catalogo SET dados = dados - 'traducao'`);
+  const [gravada] = await area.consultar('SELECT attachments, upgrades, registro FROM ordem_itens WHERE id = $1', [linha]);
   const ingles = JSON.stringify(gravada)
     .replaceAll(achar('Compensator I').nome, 'Compensator I')
     .replaceAll('Tiro em Corrida', 'Sprint Shooting')
     .replaceAll(achar('Magnet').nome, 'Magnet');
   assert.notEqual(ingles, JSON.stringify(gravada));
   const { attachments, upgrades, registro } = JSON.parse(ingles);
-  await db.consultar('UPDATE ordem_itens SET attachments = $1, upgrades = $2, registro = $3 WHERE id = $4', [
+  await area.consultar('UPDATE ordem_itens SET attachments = $1, upgrades = $2, registro = $3 WHERE id = $4', [
     ...[attachments, upgrades, registro].map((x) => JSON.stringify(x)), linha,
   ]);
 
-  await prepararCatalogo(db);
+  await prepararCatalogo(area);
   assert.deepEqual((await api('GET', `/ordens/${ordem.id}`)).corpo, certo);
   assert.equal((await api('GET', `/itens/${id('Showstopper')}`)).corpo.nome, 'Para-tudo');
   assert.equal((await api('GET', `/itens/${meu}`)).corpo.nome, 'Meu óleo');
@@ -380,15 +383,23 @@ test('banco da primeira versão é migrado sem perder valores, entregas ou datas
     CREATE TABLE entregas (id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, ordem_item_id INTEGER NOT NULL REFERENCES ordem_itens(id) ON DELETE CASCADE,
       quantidade INTEGER NOT NULL CHECK (quantidade > 0), data TEXT NOT NULL);
     INSERT INTO itens (nome, categoria, valor_venda, foto) VALUES ('Ferro', 'Arma', 1000000000, '/uploads/a.png'), ('wires', 'Material', 7, NULL);
-    INSERT INTO ordens (data_criacao, data_prevista) VALUES ('2026-01-05', '2026-01-11'), ('2026-01-06', '2026-01-12');
-    INSERT INTO ordem_itens (ordem_id, item_id, quantidade) VALUES (1, 1, 10), (2, 2, 2);
+    INSERT INTO ordens (id, data_criacao, data_prevista) OVERRIDING SYSTEM VALUE VALUES (5, '2026-01-06', '2026-01-12'), (2, '2026-01-05', '2026-01-11');
+    INSERT INTO ordem_itens (ordem_id, item_id, quantidade) VALUES (2, 1, 10), (5, 2, 2);
     INSERT INTO entregas (ordem_item_id, quantidade, data) VALUES (1, 4, '2026-01-07T10:00:00.000Z'), (2, 2, '2026-01-07T10:00:00.000Z');
   `);
   await antigo.close();
-  let migrado = await abrirLocal(pasta);
-  await prepararCatalogo(migrado);
-  await migrado.fechar();
-  migrado = await abrirLocal(pasta); // abrir de novo não pode migrar outra vez
+  // O primeiro usuário recebe o que já existia; o segundo começa do zero.
+  let banco = await abrirLocal(pasta);
+  const [primeiro, segundo] = [await banco.transacao((c) => criarUsuario(c, { nome: 'Léo', email: 'Leo@Teste.com' })), await banco.transacao((c) => criarUsuario(c, { nome: 'Léo', email: 'leo2@teste.com' }))];
+  await prepararCatalogo(await banco.area(primeiro));
+  assert.deepEqual(await (await banco.area(segundo)).consultar('SELECT id FROM ordens UNION ALL SELECT id FROM itens'), []);
+  assert.deepEqual(await banco.consultar('SELECT email, administrador FROM usuarios ORDER BY id'), [
+    { email: 'leo@teste.com', administrador: true }, { email: 'leo2@teste.com', administrador: false },
+  ]);
+  assert.deepEqual((await banco.consultar("SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")).map((x) => x.t), ['convites', 'sessoes', 'tentativas', 'usuarios']);
+  await banco.fechar();
+  banco = await abrirLocal(pasta); // abrir de novo não pode migrar outra vez
+  const migrado = await banco.area(primeiro);
   const linhas = await migrado.consultar('SELECT id, nome, categoria, subcategoria, valor_venda::float8 AS v, foto, jogo_id FROM itens WHERE id < 3 ORDER BY id');
   assert.deepEqual(linhas, [
     { id: 1, nome: 'Ferro', categoria: 'Armas', subcategoria: null, v: 100000000000, foto: '/uploads/a.png', jogo_id: null },
@@ -399,7 +410,14 @@ test('banco da primeira versão é migrado sem perder valores, entregas ou datas
     { concluidos: 2, lancado_em: '2026-01-06', v: 700 },
   ]);
   assert.deepEqual((await migrado.consultar('SELECT status FROM ordens ORDER BY id')).map((o) => o.status), ['em_andamento', 'concluida']);
-  await migrado.fechar();
+  // As ordens 2 e 5 viram 1 e 2, com os itens certos, e a próxima é a 3.
+  assert.deepEqual(await migrado.consultar('SELECT o.id, o.data_criacao AS dia, oi.item_id AS item FROM ordens o JOIN ordem_itens oi ON oi.ordem_id = o.id ORDER BY o.id'), [
+    { id: 1, dia: '2026-01-05', item: 1 },
+    { id: 2, dia: '2026-01-06', item: 2 },
+  ]);
+  assert.deepEqual(await migrado.consultar("INSERT INTO ordens (data_criacao, data_prevista) VALUES ('2026-01-07', '2026-01-08') RETURNING id"), [{ id: 3 }]);
+  await assert.rejects(migrado.consultar('INSERT INTO ordem_itens (ordem_id, item_id, quantidade) VALUES (99, 1, 1)'), /foreign key/);
+  await banco.fechar();
   fs.rmSync(pasta, { recursive: true, force: true });
 });
 

@@ -5,13 +5,14 @@ const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 const { criarApp } = require('../src/app');
-const { abrirLocal, abrirPostgres } = require('../src/db');
+const { abrirLocal, abrirPostgres, apagarArea } = require('../src/db');
 const { fotosNaPasta } = require('../src/fotos');
+const { ACESSO, criarConta, areaDoUsuario } = require('./entrar');
 
-// Com TESTE_DATABASE_URL, este arquivo roda em um Postgres de verdade. As tabelas são esvaziadas a cada teste!
+// Com TESTE_DATABASE_URL, este arquivo roda em um Postgres de verdade. Os usuários e os dados deles são apagados a cada teste!
 const URL_TESTE = process.env.TESTE_DATABASE_URL;
 
-let pasta, db, servidor, base;
+let pasta, db, servidor, base, cookie;
 
 before(async () => {
   db = URL_TESTE ? await abrirPostgres(URL_TESTE) : await abrirLocal();
@@ -20,15 +21,20 @@ after(() => db.fechar());
 
 beforeEach(async () => {
   pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'arcounter-'));
-  await db.consultar('TRUNCATE clientes, itens, ordens, ordem_itens, entregas, catalogo, itens_importados, valores_upgrades');
+  // Cada teste cria um usuário, que começa com uma área vazia.
+  for (const { id } of await db.consultar('SELECT id FROM usuarios')) await apagarArea(db.consultar, id);
+  await db.consultar('TRUNCATE usuarios, sessoes, convites, tentativas');
   const app = criarApp({
     db,
+    acesso: ACESSO,
+    preparar: async () => {}, // aqui o catálogo do jogo só atrapalharia
     fotos: fotosNaPasta(pasta),
     servirArquivos: (app) => app.use('/uploads', express.static(pasta)),
   });
   servidor = app.listen(0, '127.0.0.1');
   await new Promise((ok) => servidor.once('listening', ok));
   base = `http://127.0.0.1:${servidor.address().port}`;
+  ({ cookie } = await criarConta(`${base}/api`, 'teste'));
 });
 
 afterEach(async () => {
@@ -41,7 +47,7 @@ async function api(metodo, rota, corpo) {
   const form = corpo instanceof FormData;
   const res = await fetch(`${base}/api${rota}`, {
     method: metodo,
-    headers: corpo && !form ? { 'Content-Type': 'application/json' } : {},
+    headers: { cookie, ...(corpo && !form && { 'Content-Type': 'application/json' }) },
     body: form ? corpo : corpo && JSON.stringify(corpo),
   });
   return { status: res.status, corpo: res.status === 204 ? null : await res.json() };
@@ -155,7 +161,7 @@ test('ordem: edita datas, adiciona, altera e remove itens, e exclui', async () =
 
   assert.equal((await api('DELETE', rota)).status, 204);
   assert.deepEqual((await api('GET', '/ordens')).corpo, []);
-  assert.equal((await db.consultar('SELECT * FROM entregas')).length, 0);
+  assert.equal((await (await areaDoUsuario(db)).consultar('SELECT * FROM entregas')).length, 0);
 });
 
 test('ordem com um item inválido não é gravada pela metade', async () => {
@@ -237,4 +243,37 @@ test('observações na ordem e no cliente, e avaliação de meia em meia estrela
   // Mudar as datas não apaga a observação.
   assert.equal((await api('PUT', `/ordens/${ordem.id}`, DATAS)).corpo.observacoes, 'Entregar no sábado');
   assert.equal((await api('PUT', `/ordens/${ordem.id}/observacoes`, { observacoes: 'x'.repeat(2001) })).status, 400);
+});
+
+test('contas: CRUD e em quais cada item da ordem está guardado', async () => {
+  const { corpo: pc } = await api('POST', '/contas', { nome: 'Principal', plataforma: 'Steam', email: 'a@b.com' });
+  assert.deepEqual(pc, { id: pc.id, nome: 'Principal', plataforma: 'Steam', email: 'a@b.com' });
+  const { corpo: ps } = await api('POST', '/contas', { nome: 'Farm 2', plataforma: 'PS5' });
+  assert.equal(ps.email, '');
+  for (const ruim of [{ nome: '', plataforma: 'PC' }, { nome: 'x', plataforma: ' ' }, { nome: 'x', plataforma: 'PC', email: 'sem arroba' }]) {
+    assert.equal((await api('POST', '/contas', ruim)).status, 400);
+  }
+  assert.equal((await api('PUT', `/contas/${ps.id}`, { nome: 'Alternativa', plataforma: 'PS5' })).corpo.nome, 'Alternativa');
+  assert.deepEqual((await api('GET', '/contas')).corpo.map((c) => c.nome), ['Alternativa', 'Principal']);
+
+  const { linha, ordem } = await criarOrdem(10);
+  assert.deepEqual(linha.contas, []);
+  const guardar = (...contas) => api('PUT', `/ordem-itens/${linha.id}/contas`, { contas: contas.map(([contaId, quantidade]) => ({ contaId, quantidade })) });
+  assert.deepEqual((await guardar([pc.id, 6], [ps.id, 4])).corpo.itens[0].contas, [
+    { id: ps.id, nome: 'Alternativa', plataforma: 'PS5', quantidade: 4 },
+    { id: pc.id, nome: 'Principal', plataforma: 'Steam', quantidade: 6 },
+  ]);
+  // Nada muda quando a lista é recusada.
+  for (const ruim of [[[pc.id, 7], [ps.id, 4]], [[pc.id, 1], [pc.id, 1]], [[pc.id, 0]], [[pc.id, 1], [999999, 1]]]) {
+    assert.equal((await guardar(...ruim)).status, 400, JSON.stringify(ruim));
+  }
+  assert.equal((await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 9 })).status, 400);
+  assert.equal((await guardar([pc.id, 3], [ps.id, 2])).status, 200);
+  assert.equal((await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 9 })).status, 200);
+
+  // Excluir uma conta não mexe na ordem nem no que está nas outras.
+  assert.equal((await api('DELETE', `/contas/${pc.id}`)).status, 204);
+  assert.deepEqual((await api('GET', `/ordens/${ordem.id}`)).corpo.itens[0].contas.map((c) => [c.id, c.quantidade]), [[ps.id, 2]]);
+  assert.equal((await api('DELETE', `/ordem-itens/${linha.id}`)).status, 200);
+  assert.equal((await api('GET', '/contas')).corpo.length, 1);
 });

@@ -25,6 +25,7 @@ import { LinhaOrdem, Ordem, ROTULO_STATUS, pecasDaLinha, resumir } from '../mode
             <td>
               <strong>{{ l.nome }}</strong>
               @if (extras(l); as e) { <small>{{ e }}</small> }
+              @if (l.contas.length) { <small>Guardado em: {{ guardado(l) }}</small> }
               @if (l.observacao) { <small>Obs.: {{ l.observacao }}</small> }
             </td>
             <td>{{ l.quantidade | number }}</td>
@@ -114,6 +115,10 @@ export class FolhaOrdem {
   protected readonly resumo = computed(() => resumir(this.ordem()));
 
   protected readonly pecas = pecasDaLinha;
+
+  protected guardado(l: LinhaOrdem) {
+    return l.contas.map((c) => `${c.quantidade}x ${c.nome}`).join(', ');
+  }
 
   /** Os attachments saem em linhas próprias, com o andamento de cada um. */
   protected extras(l: LinhaOrdem) {

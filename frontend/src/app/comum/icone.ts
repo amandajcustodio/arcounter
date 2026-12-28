@@ -17,6 +17,8 @@ const TRACOS = {
   mostrar: 'M3 12c1-2 4-6 9-6s8 4 9 6c-1 2-4 6-9 6s-8-4-9-6zM12 14.6a2.6 2.6 0 100-5.2 2.6 2.6 0 000 5.2z',
   imprimir: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z',
   backup: 'M4 5h16v4H4zM5 9v10h14V9M10 13h4',
+  contas: 'M7 8h10a4 4 0 014 4v2a3 3 0 01-5.4 1.8L15 15H9l-.6.8A3 3 0 013 14v-2a4 4 0 014-4zM8 10.5v3M6.5 12h3M16 12h.01',
+  acesso: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3M12 14.5v2',
   fechar: 'M6 6l12 12M18 6L6 18',
   sincronizar: 'M20 11a8 8 0 00-14-4L4 9M4 4v5h5M4 13a8 8 0 0014 4l2-2M20 20v-5h-5',
 };

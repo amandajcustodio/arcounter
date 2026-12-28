@@ -1,5 +1,6 @@
 import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Sessao } from './acesso/sessao';
 import { Avisos } from './avisos';
 import { Icone } from './comum/icone';
 
@@ -9,12 +10,16 @@ import { Icone } from './comum/icone';
   template: `
     <header class="topo">
       <a routerLink="/painel" class="marca">ARCounter</a>
+      @if (sessao.usuario(); as usuario) {
       <nav aria-label="Principal">
         <a routerLink="/painel" routerLinkActive="ativo"><app-icone nome="painel" />Dashboard</a>
         <a routerLink="/ordens" routerLinkActive="ativo"><app-icone nome="ordens" />Ordens</a>
         <a routerLink="/clientes" routerLinkActive="ativo"><app-icone nome="clientes" />Clientes</a>
+        <a routerLink="/contas" routerLinkActive="ativo"><app-icone nome="contas" />Contas</a>
         <a routerLink="/itens" routerLinkActive="ativo"><app-icone nome="catalogo" />Catálogo</a>
       </nav>
+      <a routerLink="/acesso" class="quem" [attr.aria-label]="'Acesso de ' + usuario"><app-icone nome="acesso" />{{ usuario }}</a>
+      }
     </header>
     <main><router-outlet /></main>
     <footer class="creditos">
@@ -42,6 +47,7 @@ import { Icone } from './comum/icone';
   `,
 })
 export class App {
+  protected readonly sessao = inject(Sessao);
   protected readonly avisos = inject(Avisos);
   private readonly dialogo = viewChild.required<ElementRef<HTMLDialogElement>>('dialogo');
   private readonly area = viewChild.required<ElementRef<HTMLElement>>('area');

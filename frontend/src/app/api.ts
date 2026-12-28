@@ -1,13 +1,30 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Backup, Catalogo, Cliente, Item, NovaLinha, Ordem, Painel, Parte, Status } from './modelos';
+import {
+  Backup, Catalogo, Cliente, Conta, ContaAcesso, DadosAutenticador, Entrada, EnvioConvite, Identidade, Item, NovaLinha, Ordem, Painel, Parte, SituacaoAcesso, Status,
+} from './modelos';
 
 type Datas = Pick<Ordem, 'dataCriacao' | 'dataPrevista'>;
 
 @Injectable({ providedIn: 'root' })
 export class Api {
   private readonly http = inject(HttpClient);
+
+  situacaoAcesso = () => this.get<SituacaoAcesso>('/acesso');
+  entrar = (dados: { email: string; senha: string; codigo: string }) => this.post<Entrada | { pedeCodigo: true }>('/acesso/entrar', dados);
+  sair = () => this.post<void>('/acesso/sair', {});
+  criarPrimeiro = (dados: Identidade) => this.post<{ convite: string }>('/acesso/primeiro', dados);
+  lerConvite = (convite: string) => this.post<Identidade>('/acesso/convite', { convite });
+  ativarAcesso = (dados: { convite: string; senha: string }) => this.post<Entrada>('/acesso/ativar', dados);
+  contaAcesso = () => this.get<ContaAcesso>('/acesso/conta');
+  confirmarAcesso = (dados: { senha: string; codigo: string }) => this.post<ContaAcesso>('/acesso/confirmar', dados);
+  trocarSenha = (senha: string) => this.put<void>('/acesso/senha', { senha });
+  prepararAutenticador = () => this.post<DadosAutenticador>('/acesso/autenticador/preparar', {});
+  trocarAutenticador = (dados: { segredo: string; codigo: string }) => this.put<{ codigos: string[] }>('/acesso/autenticador', dados);
+  criarUsuario = (dados: Identidade) => this.post<EnvioConvite & { conta: ContaAcesso }>('/acesso/usuarios', dados);
+  refazerConvite = (id: number) => this.post<EnvioConvite>(`/acesso/usuarios/${id}/convite`, {});
+  excluirUsuario = (id: number) => this.delete<ContaAcesso>(`/acesso/usuarios/${id}`);
 
   listarItens = () => this.get<Item[]>('/itens');
   criarItem = (dados: FormData) => this.post<Item>('/itens', dados);
@@ -36,6 +53,11 @@ export class Api {
   editarCliente = (id: number, dados: Omit<Cliente, 'id'>) => this.put<Cliente>(`/clientes/${id}`, dados);
   excluirCliente = (id: number) => this.delete<void>(`/clientes/${id}`);
 
+  listarContas = () => this.get<Conta[]>('/contas');
+  criarConta = (dados: Omit<Conta, 'id'>) => this.post<Conta>('/contas', dados);
+  editarConta = (id: number, dados: Omit<Conta, 'id'>) => this.put<Conta>(`/contas/${id}`, dados);
+  excluirConta = (id: number) => this.delete<void>(`/contas/${id}`);
+
   painel = (inicio: string, fim: string) => this.get<Painel>(`/painel?inicio=${inicio}&fim=${fim}`);
 
   listarOrdens = () => this.get<Ordem[]>('/ordens');
@@ -54,6 +76,7 @@ export class Api {
   /** Com "parte", marca só a arma ou só um attachment. */
   concluir = (id: number, concluidos: number, parte?: string | number) =>
     this.put<Ordem>(`/ordem-itens/${id}/concluidos`, { concluidos, parte });
+  guardarLinha = (id: number, contas: { contaId: number; quantidade: number }[]) => this.put<Ordem>(`/ordem-itens/${id}/contas`, { contas });
   excluirLinha = (id: number) => this.delete<Ordem>(`/ordem-itens/${id}`);
 
   entregar = (linhaId: number, quantidade: number) =>
