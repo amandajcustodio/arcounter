@@ -11,6 +11,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
+    "teste": "node scripts/teste.js",
     "catalogo": "node scripts/atualizar-catalogo.js",
     "usuario": "node scripts/usuario.js"
   },

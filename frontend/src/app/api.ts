@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
-  Backup, Catalogo, Cliente, Conta, ContaAcesso, DadosAutenticador, Entrada, EnvioConvite, Identidade, Item, NovaLinha, Ordem, Painel, Parte, SituacaoAcesso, Status,
+  Backup, Catalogo, Cliente, Conta, ContaAcesso, DadosAutenticador, Entrada, EnvioConvite, Identidade, Item, LinhaPainel, NovaLinha, Ordem, Painel, Parte, SituacaoAcesso, Status,
 } from './modelos';
 
 type Datas = Pick<Ordem, 'dataCriacao' | 'dataPrevista'>;
@@ -59,6 +59,9 @@ export class Api {
   excluirConta = (id: number) => this.delete<void>(`/contas/${id}`);
 
   painel = (inicio: string, fim: string) => this.get<Painel>(`/painel?inicio=${inicio}&fim=${fim}`);
+
+  arranjoPainel = () => this.get<LinhaPainel[] | null>('/painel/arranjo');
+  gravarArranjoPainel = (linhas: LinhaPainel[]) => this.put<void>('/painel/arranjo', { linhas });
 
   listarOrdens = () => this.get<Ordem[]>('/ordens');
   buscarOrdem = (id: number | string) => this.get<Ordem>(`/ordens/${id}`);

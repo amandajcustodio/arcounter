@@ -23,6 +23,7 @@ import { Entregas } from './entregas';
 import { EscolherItem } from './escolher-item';
 import { FolhaOrdem } from './folha-ordem';
 import { FormLinha } from './form-linha';
+import { HistoricoOrdem } from './historico-ordem';
 import { MateriaisOrdem } from './materiais-ordem';
 import { Marcacao, Pecas } from './pecas';
 import { ProgressoOrdem } from './progresso-ordem';
@@ -31,7 +32,7 @@ import { ProgressoOrdem } from './progresso-ordem';
   selector: 'app-ordem',
   imports: [
     RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Concluir, Pecas, FolhaOrdem,
-    Icone, Menu, CampoCliente, Guardar, Entregas, EscolherItem, MateriaisOrdem,
+    Icone, Menu, CampoCliente, Guardar, Entregas, EscolherItem, MateriaisOrdem, HistoricoOrdem,
   ],
   templateUrl: './ordem.html',
 })
@@ -147,7 +148,7 @@ export class OrdemPagina implements OnInit {
   protected async excluirOrdem(ordem: Ordem) {
     const sim = await this.avisos.confirmar(
       `Excluir a ordem ${ordem.id}?`,
-      'Os itens dela e todo o histórico de entregas também serão apagados.',
+      'Os itens dela e todo o histórico também serão apagados.',
     );
     if (sim && (await this.avisos.tentar(this.api.excluirOrdem(ordem.id)))) {
       this.avisos.mostrar('Ordem excluída.');

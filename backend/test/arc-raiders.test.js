@@ -224,13 +224,17 @@ test('dashboard: 6 de 10 itens, valor pelos itens concluídos e filtro de perío
   await api('PUT', `/ordens/${cancelada.id}/status`, { status: 'cancelada' });
 
   const { corpo } = await api('GET', '/painel?inicio=2025-05-01&fim=2025-05-31');
-  assert.deepEqual([corpo.lancados.quantidade, corpo.lancados.valor], [11, 47000]);
-  assert.deepEqual(corpo.lancados.serie.map((d) => [d.dia, d.quantidade]), [['2025-05-10', 10], ['2025-05-11', 1]]);
-  assert.deepEqual(corpo.ordens.porStatus, { pendente: 0, em_andamento: 1, pausada: 0, concluida: 0, cancelada: 1 });
-  assert.equal(corpo.ordens.valorAtingido, 6000);
-  assert.equal(corpo.ordens.valorRestanteAndamento, 40000);
-  assert.deepEqual([corpo.ordens.itensConcluidos, corpo.ordens.itensPendentes], [6, 4]);
-  assert.equal((await api('GET', '/painel?inicio=2025-06-01&fim=2025-06-30')).corpo.ordens.total, 0);
+  const m = corpo.medidas;
+  assert.deepEqual([m.lancadosQuantidade.total, m.lancadosValor.total], [11, 47000]);
+  assert.deepEqual(m.lancadosQuantidade.tempo, [{ dia: '2025-05-10', total: 10 }, { dia: '2025-05-11', total: 1 }]);
+  assert.deepEqual(m.lancadosValor.item.map((g) => [g.nome, g.total]), [['Caro', 40000], ['Barato', 7000]]);
+  assert.deepEqual(m.lancadosValor.cliente, [{ id: '', nome: 'Sem cliente', total: 47000 }]);
+  assert.deepEqual(m.ordensQuantidade.status.map((g) => [g.id, g.total]).sort(), [['cancelada', 1], ['em_andamento', 1]]);
+  assert.deepEqual([m.ordensValor.total, m.ordensValorValidas.total], [47000, 46000]);
+  assert.equal(m.ordensAtingido.total, 6000);
+  assert.equal(m.ordensRestante.total, 40000);
+  assert.deepEqual([m.ordensConcluidos.total, m.ordensPendentes.total], [6, 4]);
+  assert.equal((await api('GET', '/painel?inicio=2025-06-01&fim=2025-06-30')).corpo.medidas.ordensQuantidade.total, 0);
   assert.equal((await api('GET', '/painel?inicio=2025-06-01&fim=2025-05-30')).status, 400);
 });
 
@@ -410,6 +414,15 @@ test('banco da primeira versão é migrado sem perder valores, entregas ou datas
     { concluidos: 2, lancado_em: '2026-01-06', v: 700 },
   ]);
   assert.deepEqual((await migrado.consultar('SELECT status FROM ordens ORDER BY id')).map((o) => o.status), ['em_andamento', 'concluida']);
+  // O histórico começa com o que já se sabia: lançamentos (só o dia) e entregas.
+  assert.deepEqual(await migrado.consultar('SELECT ordem_id AS ordem, tipo, em FROM historico ORDER BY ordem_id, id'), [
+    { ordem: 1, tipo: 'lancamento', em: '2026-01-05' },
+    { ordem: 1, tipo: 'entrega', em: '2026-01-07T10:00:00.000Z' },
+    { ordem: 2, tipo: 'lancamento', em: '2026-01-06' },
+    { ordem: 2, tipo: 'entrega', em: '2026-01-07T10:00:00.000Z' },
+  ]);
+  // Do que já estava fabricado não se sabe o dia.
+  assert.deepEqual(await migrado.consultar('SELECT quantidade, dia FROM fabricacoes ORDER BY ordem_item_id'), [{ quantidade: 4, dia: null }, { quantidade: 2, dia: null }]);
   // As ordens 2 e 5 viram 1 e 2, com os itens certos, e a próxima é a 3.
   assert.deepEqual(await migrado.consultar('SELECT o.id, o.data_criacao AS dia, oi.item_id AS item FROM ordens o JOIN ordem_itens oi ON oi.ordem_id = o.id ORDER BY o.id'), [
     { id: 1, dia: '2026-01-05', item: 1 },

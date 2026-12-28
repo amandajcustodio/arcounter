@@ -2,14 +2,17 @@ const express = require('express');
 const { catalogoComValores } = require('./catalogo');
 const { validarConfiguracao } = require('./armas');
 const { carregarReceitas, montarPartes, consolidar } = require('./materiais');
-const { ARMA, lerFeitos, trocarAttachments, paraGravar } = require('./conclusao');
+const { ARMA, lerFeitos, trocarAttachments, paraGravar, datarFabricacao } = require('./conclusao');
+const { ROTULO_STATUS, registrar, registrarFabricacao, descreverEdicao, listarHistorico } = require('./historico');
 const { ErroHttp, inteiro, centavos, lista, textoLivre, idDaRota, dia, momento } = require('./validacao');
 
 const STATUS = ['pendente', 'em_andamento', 'pausada', 'concluida', 'cancelada'];
 const ENCERRADAS = ['concluida', 'cancelada'];
 
-/** Dia de hoje no Brasil; no Vercel o relógio do servidor está em UTC. */
-const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+/** Dia no Brasil, AAAA-MM-DD; no Vercel o relógio do servidor está em UTC. */
+const formatoDia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' });
+const diaNoBrasil = (data) => formatoDia.format(new Date(data));
+const hoje = () => diaNoBrasil(Date.now());
 
 /**
  * Status depois de uma mudança no andamento. Pausada, Cancelada e uma Concluída
@@ -94,7 +97,7 @@ function rotasOrdens(db) {
     if (!ordem) throw new ErroHttp(404, 'Ordem de serviço não encontrada.');
     await incluirPartes(db.consultar, ordem);
     ordem.itens.forEach((l) => (l.materiais = consolidar([l])));
-    return { ...ordem, materiais: consolidar(ordem.itens) };
+    return { ...ordem, materiais: consolidar(ordem.itens), historico: await listarHistorico(db.consultar, ordem.id) };
   };
 
   /** Receita de cada linha. As de ordens encerradas já vêm do registro. */
@@ -124,6 +127,7 @@ function rotasOrdens(db) {
 
   const gravarStatus = async (consultar, id, anterior, status, manual) => {
     await consultar('UPDATE ordens SET status = $1, status_manual = $2 WHERE id = $3', [status, manual, id]);
+    if (status !== anterior) await registrar(consultar, id, 'status', `Status: ${ROTULO_STATUS[anterior]} → ${ROTULO_STATUS[status]}`);
     if (!ENCERRADAS.includes(status)) {
       if (ENCERRADAS.includes(anterior)) await consultar('UPDATE ordem_itens SET registro = NULL WHERE ordem_id = $1', [id]);
       return;
@@ -162,7 +166,7 @@ function rotasOrdens(db) {
       `SELECT oi.id, oi.ordem_id AS "ordemId", oi.quantidade, oi.concluidos,
               oi.partes_feitas AS "partesFeitas", oi.valor_base::float8 AS "valorBase",
               oi.attachments, oi.upgrades, oi.observacao,
-              i.categoria, i.arma, i.nivel, i.valor_venda::float8 AS "valorCadastro"
+              i.nome, i.categoria, i.arma, i.nivel, i.valor_venda::float8 AS "valorCadastro"
        FROM ordem_itens oi JOIN itens i ON i.id = oi.item_id WHERE oi.id = $1`,
       [id],
     );
@@ -201,7 +205,7 @@ function rotasOrdens(db) {
     const itemId = inteiro(corpo?.itemId, 'o item', 1);
     const quantidade = inteiro(corpo?.quantidade, 'a quantidade', 1);
     const [item] = await consultar(
-      'SELECT categoria, arma, nivel, attachments, upgrades, valor_venda::float8 AS valor FROM itens WHERE id = $1',
+      'SELECT nome, categoria, arma, nivel, attachments, upgrades, valor_venda::float8 AS valor FROM itens WHERE id = $1',
       [itemId],
     );
     if (!item) throw new ErroHttp(400, 'O item escolhido não existe mais.');
@@ -212,9 +216,9 @@ function rotasOrdens(db) {
       lista(corpo.attachments ?? item.attachments, 'os attachments'),
       lista(corpo.upgrades ?? item.upgrades, 'os upgrades'),
     );
-    await consultar(
+    const [linha] = await consultar(
       `INSERT INTO ordem_itens (ordem_id, item_id, quantidade, valor_base, attachments, upgrades, observacao, lancado_em)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
       [
         ordemId,
         itemId,
@@ -226,6 +230,7 @@ function rotasOrdens(db) {
         dia,
       ],
     );
+    await registrar(consultar, ordemId, 'lancamento', `Lançou ${quantidade}x ${item.nome}`, { linhaId: linha.id });
   };
 
   // ---- Ordens ----
@@ -350,14 +355,20 @@ function rotasOrdens(db) {
            concluidos = $6, partes_feitas = $7, registro = NULL WHERE id = $8`,
         [quantidade, valorBase, JSON.stringify(attachments), JSON.stringify(upgrades), observacao, ...paraGravar(feitos), linha.id],
       );
+      await datarFabricacao(consultar, linha.id, linha.concluidos, paraGravar(feitos)[0], hoje());
+      const mudou = descreverEdicao(linha, { quantidade, valorBase, attachments, upgrades, observacao });
+      if (mudou) await registrar(consultar, linha.ordemId, 'edicao', `Editou ${linha.nome}: ${mudou}`, { linhaId: linha.id });
       await atualizarStatus(consultar, linha.ordemId, linha.ordem);
       return linha.ordemId;
     });
     res.json(await buscarOrdem(ordemId));
   });
 
-  const gravarFeitos = (consultar, linha, feitos) =>
-    consultar('UPDATE ordem_itens SET concluidos = $1, partes_feitas = $2 WHERE id = $3', [...paraGravar(feitos), linha.id]);
+  const gravarFeitos = async (consultar, linha, feitos) => {
+    const [concluidos, partes] = paraGravar(feitos);
+    await consultar('UPDATE ordem_itens SET concluidos = $1, partes_feitas = $2 WHERE id = $3', [concluidos, partes, linha.id]);
+    await datarFabricacao(consultar, linha.id, linha.concluidos, concluidos, hoje());
+  };
 
   /** Quantas unidades já foram fabricadas. Com "parte" ("arma" ou o id do attachment), só daquela peça; sem, de todas. */
   rotas.put('/ordem-itens/:id/concluidos', async (req, res) => {
@@ -375,15 +386,34 @@ function rotasOrdens(db) {
       if (!partes.every((p) => Object.hasOwn(feitos, p))) {
         throw new ErroHttp(400, 'Este attachment não está mais na arma. Recarregue a página.');
       }
+      const antes = { ...feitos };
       for (const parte of partes) feitos[parte] = concluidos;
+      // Só barra a diminuição: quem já tem contas a mais precisa poder aumentar o que fabricou.
+      if (feitos[ARMA] < antes[ARMA] && feitos[ARMA] < linha.guardado) {
+        throw new ErroHttp(400, `Há ${linha.guardado} guardados nas contas. Mude isso antes de diminuir os fabricados.`);
+      }
       await gravarFeitos(consultar, linha, feitos);
+      for (const parte of partes) await registrarFabricacao(consultar, linha, parte, antes[parte], concluidos);
       await atualizarStatus(consultar, linha.ordemId, linha.ordem);
       return linha.ordemId;
     });
     res.json(await buscarOrdem(ordemId));
   });
 
-  /** Em que contas do jogo o item está. A lista enviada substitui a anterior; o que não está em conta nenhuma fica de fora. */
+  /** Ex.: "6x Principal, 4x Farm 2". Vazio se nada está guardado. */
+  const descreverContas = async (consultar, linhaId) =>
+    (
+      await consultar(
+        `SELECT c.nome, g.quantidade FROM ordem_item_contas g JOIN contas c ON c.id = g.conta_id
+         WHERE g.ordem_item_id = $1 ORDER BY lower(c.nome), c.id`,
+        [linhaId],
+      )
+    ).map((c) => `${c.quantidade}x ${c.nome}`).join(', ');
+
+  /**
+   * Em que contas do jogo o item está. A lista enviada substitui a anterior; o que não está em conta nenhuma fica de fora.
+   * Só dá para guardar o que já foi fabricado. Em uma arma, vale a arma, mesmo que faltem attachments.
+   */
   rotas.put('/ordem-itens/:id/contas', async (req, res) => {
     const contas = lista(req.body?.contas, 'as contas', 500).map((c) => ({
       contaId: inteiro(c?.contaId, 'a conta', 1),
@@ -393,9 +423,11 @@ function rotasOrdens(db) {
     const ordemId = await db.transacao(async (consultar) => {
       const linha = await travarLinha(consultar, idDaRota(req.params.id));
       const total = contas.reduce((soma, c) => soma + c.quantidade, 0);
-      if (total > linha.quantidade) {
-        throw new ErroHttp(400, `A soma das contas (${total}) passa da quantidade do item (${linha.quantidade}).`);
+      const fabricados = lerFeitos(linha)[ARMA];
+      if (total > fabricados) {
+        throw new ErroHttp(400, `A soma das contas (${total}) passa do que já foi fabricado (${fabricados}).`);
       }
+      const antes = await descreverContas(consultar, linha.id);
       await consultar('DELETE FROM ordem_item_contas WHERE ordem_item_id = $1', [linha.id]);
       const gravadas = await consultar(
         `INSERT INTO ordem_item_contas (ordem_item_id, conta_id, quantidade)
@@ -404,6 +436,11 @@ function rotasOrdens(db) {
         [linha.id, JSON.stringify(contas)],
       );
       if (gravadas.length < contas.length) throw new ErroHttp(400, 'Uma das contas não existe mais. Recarregue a página.');
+      const depois = await descreverContas(consultar, linha.id);
+      if (antes !== depois) {
+        const texto = depois ? `Guardou ${linha.nome} em: ${depois}` : `Tirou ${linha.nome} das contas`;
+        await registrar(consultar, linha.ordemId, 'contas', texto, { linhaId: linha.id });
+      }
       return linha.ordemId;
     });
     res.json(await buscarOrdem(ordemId));
@@ -413,6 +450,7 @@ function rotasOrdens(db) {
     const ordemId = await db.transacao(async (consultar) => {
       const linha = await travarLinha(consultar, idDaRota(req.params.id));
       await consultar('DELETE FROM ordem_itens WHERE id = $1', [linha.id]);
+      await registrar(consultar, linha.ordemId, 'remocao', `Removeu ${linha.quantidade}x ${linha.nome} da ordem`, { linhaId: linha.id });
       await atualizarStatus(consultar, linha.ordemId, linha.ordem);
       return linha.ordemId;
     });
@@ -446,6 +484,7 @@ function rotasOrdens(db) {
         quantidade,
         new Date().toISOString(),
       ]);
+      await registrar(consultar, linha.ordemId, 'entrega', `Entregou ${quantidade}x ${linha.nome}`, { linhaId: linha.id });
       await acompanharEntrega(consultar, linha);
       return linha.ordemId;
     });
@@ -457,7 +496,7 @@ function rotasOrdens(db) {
     const [dona] = await consultar('SELECT ordem_item_id AS "linhaId" FROM entregas WHERE id = $1', [id]);
     if (!dona) throw new ErroHttp(404, 'Entrega não encontrada.');
     const linha = await travarLinha(consultar, dona.linhaId);
-    const [entrega] = await consultar('SELECT id, quantidade FROM entregas WHERE id = $1', [id]);
+    const [entrega] = await consultar('SELECT id, quantidade, data FROM entregas WHERE id = $1', [id]);
     if (!entrega) throw new ErroHttp(404, 'Entrega não encontrada.');
     return { linha, entrega };
   };
@@ -472,6 +511,10 @@ function rotasOrdens(db) {
         throw new ErroHttp(400, `Esta entrega pode ter no máximo ${maximo}.`);
       }
       await consultar('UPDATE entregas SET quantidade = $1, data = $2 WHERE id = $3', [quantidade, data, entrega.id]);
+      const mudou = [entrega.quantidade !== quantidade && `${entrega.quantidade}x → ${quantidade}x`, entrega.data !== data && 'data'].filter(Boolean);
+      if (mudou.length) {
+        await registrar(consultar, linha.ordemId, 'entrega', `Corrigiu uma entrega de ${linha.nome}: ${mudou.join(', ')}`, { linhaId: linha.id });
+      }
       await acompanharEntrega(consultar, linha);
       return linha.ordemId;
     });
@@ -482,6 +525,7 @@ function rotasOrdens(db) {
     const ordemId = await db.transacao(async (consultar) => {
       const { linha, entrega } = await travarEntrega(consultar, idDaRota(req.params.id));
       await consultar('DELETE FROM entregas WHERE id = $1', [entrega.id]);
+      await registrar(consultar, linha.ordemId, 'entrega', `Excluiu uma entrega de ${entrega.quantidade}x ${linha.nome}`, { linhaId: linha.id });
       return linha.ordemId;
     });
     res.json(await buscarOrdem(ordemId));
@@ -490,4 +534,4 @@ function rotasOrdens(db) {
   return rotas;
 }
 
-module.exports = { STATUS, rotasOrdens, carregarOrdens };
+module.exports = { STATUS, rotasOrdens, carregarOrdens, diaNoBrasil };

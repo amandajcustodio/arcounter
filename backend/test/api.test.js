@@ -245,6 +245,55 @@ test('observações na ordem e no cliente, e avaliação de meia em meia estrela
   assert.equal((await api('PUT', `/ordens/${ordem.id}/observacoes`, { observacoes: 'x'.repeat(2001) })).status, 400);
 });
 
+test('dashboard: o arranjo das linhas e blocos fica gravado para o usuário', async () => {
+  assert.equal((await api('GET', '/painel/arranjo')).corpo, null);
+  const numero = { dado: 'ordensValor', tipo: 'numero', por: '', ordem: '' };
+  const linhas = [{ colunas: 4, blocos: [numero, numero] }, { colunas: 1, blocos: [] }];
+  assert.equal((await api('PUT', '/painel/arranjo', { linhas })).status, 204);
+  for (const ruim of [undefined, 'x', [null], [{ colunas: 7, blocos: [] }], [{ colunas: 0, blocos: [] }], [{ colunas: 2 }], [{ colunas: 2, blocos: [{ ...numero, dado: '<b>' }] }]]) {
+    assert.equal((await api('PUT', '/painel/arranjo', { linhas: ruim })).status, 400, JSON.stringify(ruim));
+  }
+  assert.deepEqual((await api('GET', '/painel/arranjo')).corpo, linhas);
+  await api('PUT', '/painel/arranjo', { linhas: [] });
+  assert.deepEqual((await api('GET', '/painel/arranjo')).corpo, []);
+});
+
+test('dashboard: valor lançado, fabricado e entregue no período', async () => {
+  const { linha } = await criarOrdem(10); // lançada em 2026-01-05
+  const unidade = linha.valorUnitario;
+  assert.ok(unidade > 0);
+  const area = await areaDoUsuario(db);
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const ver = async (inicio, fim = inicio) => {
+    const { medidas } = (await api('GET', `/painel?inicio=${inicio}&fim=${fim}`)).corpo;
+    return ['lancados', 'fabricados', 'entregues'].map((m) => {
+      const quantidade = medidas[`${m}Quantidade`].total;
+      assert.equal(medidas[`${m}Valor`].total, quantidade * unidade);
+      return quantidade;
+    });
+  };
+  const fabricar = (concluidos) => api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos });
+
+  await fabricar(4);
+  await area.consultar("UPDATE fabricacoes SET dia = '2026-01-06'"); // como se fosse outro dia
+  await fabricar(7);
+  assert.deepEqual([await ver('2026-01-05'), await ver('2026-01-06'), await ver(hoje)], [[10, 0, 0], [0, 4, 0], [0, 3, 0]]);
+  // Desmarcar tira primeiro do mais novo.
+  await fabricar(3);
+  assert.deepEqual([await ver('2026-01-06'), await ver(hoje)], [[0, 3, 0], [0, 0, 0]]);
+
+  // Entregar mais do que o fabricado também fabrica. 01:30 em UTC ainda é o dia anterior no Brasil.
+  const { corpo } = await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 5 });
+  assert.deepEqual(await ver(hoje), [0, 2, 5]);
+  await api('PUT', `/entregas/${corpo.itens[0].entregas[0].id}`, { quantidade: 5, data: '2026-01-08T01:30:00.000Z' });
+  assert.deepEqual([await ver('2026-01-07'), await ver('2026-01-08')], [[0, 0, 5], [0, 0, 0]]);
+  assert.deepEqual(await ver('2026-01-05', hoje), [10, 5, 5]);
+
+  await area.consultar('UPDATE fabricacoes SET dia = NULL');
+  const { medidas, fabricadosSemDia } = (await api('GET', `/painel?inicio=2026-01-01&fim=${hoje}`)).corpo;
+  assert.deepEqual([medidas.fabricadosValor.total, fabricadosSemDia], [0, { quantidade: 5, valor: 5 * unidade }]);
+});
+
 test('contas: CRUD e em quais cada item da ordem está guardado', async () => {
   const { corpo: pc } = await api('POST', '/contas', { nome: 'Principal', plataforma: 'Steam', email: 'a@b.com' });
   assert.deepEqual(pc, { id: pc.id, nome: 'Principal', plataforma: 'Steam', email: 'a@b.com' });
@@ -259,6 +308,14 @@ test('contas: CRUD e em quais cada item da ordem está guardado', async () => {
   const { linha, ordem } = await criarOrdem(10);
   assert.deepEqual(linha.contas, []);
   const guardar = (...contas) => api('PUT', `/ordem-itens/${linha.id}/contas`, { contas: contas.map(([contaId, quantidade]) => ({ contaId, quantidade })) });
+  // Só dá para guardar o que já foi fabricado, e não dá para "desfabricar" o que está guardado.
+  const fabricar = (concluidos) => api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos });
+  assert.equal((await guardar([pc.id, 1])).status, 400);
+  await fabricar(5);
+  assert.equal((await guardar([pc.id, 5], [ps.id, 5])).status, 400);
+  assert.equal((await guardar([pc.id, 3], [ps.id, 2])).status, 200);
+  assert.equal((await fabricar(4)).status, 400);
+  assert.equal((await fabricar(10)).status, 200);
   assert.deepEqual((await guardar([pc.id, 6], [ps.id, 4])).corpo.itens[0].contas, [
     { id: ps.id, nome: 'Alternativa', plataforma: 'PS5', quantidade: 4 },
     { id: pc.id, nome: 'Principal', plataforma: 'Steam', quantidade: 6 },
@@ -269,6 +326,7 @@ test('contas: CRUD e em quais cada item da ordem está guardado', async () => {
   }
   assert.equal((await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 9 })).status, 400);
   assert.equal((await guardar([pc.id, 3], [ps.id, 2])).status, 200);
+  assert.equal((await fabricar(9)).status, 200);
   assert.equal((await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 9 })).status, 200);
 
   // Excluir uma conta não mexe na ordem nem no que está nas outras.
@@ -276,4 +334,59 @@ test('contas: CRUD e em quais cada item da ordem está guardado', async () => {
   assert.deepEqual((await api('GET', `/ordens/${ordem.id}`)).corpo.itens[0].contas.map((c) => [c.id, c.quantidade]), [[ps.id, 2]]);
   assert.equal((await api('DELETE', `/ordem-itens/${linha.id}`)).status, 200);
   assert.equal((await api('GET', '/contas')).corpo.length, 1);
+});
+
+test('contas a mais do que o fabricado, de antes do limite: dá para fabricar mais e para corrigir', async () => {
+  const { corpo: conta } = await api('POST', '/contas', { nome: 'Leo', plataforma: 'PC' });
+  const { linha } = await criarOrdem(60);
+  const fabricar = (concluidos) => api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos });
+  await fabricar(10);
+  await (await areaDoUsuario(db)).consultar('INSERT INTO ordem_item_contas VALUES ($1, $2, 20)', [linha.id, conta.id]);
+  assert.equal((await fabricar(9)).status, 400);
+  assert.equal((await fabricar(15)).status, 200);
+  assert.equal((await api('PUT', `/ordem-itens/${linha.id}/contas`, { contas: [{ contaId: conta.id, quantidade: 15 }] })).status, 200);
+});
+
+test('histórico da ordem: registra o que acontece com os itens, do mais novo para o mais antigo', async () => {
+  const { corpo: conta } = await api('POST', '/contas', { nome: 'Leo', plataforma: 'PC' });
+  const { item, ordem, linha } = await criarOrdem(10);
+  const { nome } = linha;
+  const textos = async () => (await api('GET', `/ordens/${ordem.id}`)).corpo.historico.map((h) => h.texto);
+  const fabricar = (concluidos) => api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos });
+  assert.deepEqual(await textos(), [`Lançou 10x ${nome}`]);
+
+  // Cliques seguidos viram uma linha só, e desfazer não deixa rastro.
+  for (const n of [1, 2, 3]) await fabricar(n);
+  const fabricou = `Fabricados de ${nome}: 0 → 3, de 10`;
+  assert.deepEqual((await textos()).toSorted(), [fabricou, `Lançou 10x ${nome}`, 'Status: Pendente → Em andamento'].toSorted());
+  await fabricar(0);
+  assert.ok(!(await textos()).some((t) => t.startsWith('Fabricados')));
+  await fabricar(3);
+
+  const contas = [{ contaId: conta.id, quantidade: 3 }];
+  await api('PUT', `/ordem-itens/${linha.id}/contas`, { contas });
+  await api('PUT', `/ordem-itens/${linha.id}/contas`, { contas }); // igual: nada a registrar
+  await api('PUT', `/ordem-itens/${linha.id}/contas`, { contas: [] });
+  await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 8, observacao: 'rápido' });
+  await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 8 });
+  const { corpo } = await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 2 });
+  const [entrega] = corpo.itens[0].entregas;
+  await api('PUT', `/entregas/${entrega.id}`, { quantidade: 1, data: entrega.data });
+  await api('DELETE', `/entregas/${entrega.id}`);
+  assert.equal((await fabricar(99)).status, 400); // recusado: nada a registrar
+  await api('POST', `/ordens/${ordem.id}/itens`, { itemId: item.id, quantidade: 4 });
+  await api('DELETE', `/ordem-itens/${linha.id}`);
+  assert.deepEqual((await textos()).filter((t) => !t.startsWith('Status')), [
+    `Removeu 8x ${nome} da ordem`,
+    `Lançou 4x ${nome}`,
+    `Excluiu uma entrega de 1x ${nome}`,
+    `Corrigiu uma entrega de ${nome}: 2x → 1x`,
+    `Entregou 2x ${nome}`,
+    `Editou ${nome}: quantidade 10 → 8, observação`,
+    `Tirou ${nome} das contas`,
+    `Guardou ${nome} em: 3x Leo`,
+    fabricou,
+    `Lançou 10x ${nome}`,
+  ]);
+  assert.equal((await api('DELETE', `/ordens/${ordem.id}`)).status, 204);
 });

@@ -1,4 +1,12 @@
-<div class="cabecalho"><h1>Dashboard</h1></div>
+<div class="cabecalho">
+  <h1>Dashboard</h1>
+  <div class="acoes">
+    @if (editando()) { <button type="button" class="botao" (click)="restaurar()">Voltar ao padrão</button> }
+    <button type="button" class="botao" [class.primario]="editando()" [disabled]="!linhas()" (click)="editando.set(!editando())">
+      @if (editando()) { Pronto } @else { <app-icone nome="editar" />Personalizar }
+    </button>
+  </div>
+</div>
 
 <div class="filtros periodo">
   <div class="abas" role="group" aria-label="Período">
@@ -11,74 +19,71 @@
     <input #ate type="date" aria-label="Data final" [min]="inicio()" [value]="fim()" (change)="trocarDatas(inicio(), ate.value)" />
     @if (inicio() > fim()) { <p class="apagado">A data final precisa ser igual ou posterior à inicial.</p> }
   }
+  <app-seletor class="agrupar" rotulo="Agrupar as datas dos gráficos" [opcoes]="agrupamentos" [valor]="agrupamento()" (mudou)="agrupamento.set($event)" />
 </div>
 
 @if (dados(); as d) {
-  <div class="painel" [class.atualizando]="carregando()">
-    <section class="cartao">
-      <div class="titulo-grafico">
-        <h2>Lançado no período</h2>
-        @if (d.lancados.quantidade) {
-          <app-seletor rotulo="Agrupar" [opcoes]="agrupamentos()" [valor]="agrupamento()" (mudou)="agrupamento.set($event)" />
-        }
-      </div>
-      <dl class="numeros">
-        <div><dt>Itens lançados</dt><dd>{{ d.lancados.quantidade | number }}</dd></div>
-        <div><dt>Valor dos itens lançados</dt><dd>{{ d.lancados.valor | reais }}</dd></div>
-      </dl>
-      @if (d.lancados.quantidade) {
-        <div class="graficos">
-          <app-colunas titulo="Quantidade de itens" medida="quantidade" [pontos]="pontos()" [formato]="itens" [formatoEixo]="numero" />
-          <app-colunas titulo="Valor" medida="valor" [unidade]="100" [pontos]="pontos()" [formato]="reais" [formatoEixo]="reaisCurto" />
-        </div>
-        <details>
-          <summary>Ver em tabela</summary>
-          <table class="tabela">
-            <thead><tr><th>Período</th><th>Itens lançados</th><th>Valor</th></tr></thead>
-            <tbody>
-              @for (p of pontos(); track p.inicio) {
-                @if (p.quantidade) { <tr><th scope="row">{{ p.rotulo }}</th><td>{{ p.quantidade | number }}</td><td>{{ p.valor | reais }}</td></tr> }
-              }
-            </tbody>
-          </table>
-        </details>
-      } @else {
-        <p class="vazio">Nenhum item foi colocado em ordens neste período. <a routerLink="/ordens/nova">Criar uma ordem</a></p>
-      }
-    </section>
-
-    @if (d.ordens.total) {
-      <section class="cartao">
-        <h2>Ordens criadas no período</h2>
-        <dl class="numeros">
-          <div><dt>Valor total</dt><dd>{{ d.ordens.valorTotal | reais }}</dd></div>
-          <div><dt>Já atingido</dt><dd>{{ d.ordens.valorAtingido | reais }}</dd></div>
-          <div><dt>Falta nas ordens em andamento</dt><dd>{{ d.ordens.valorRestanteAndamento | reais }}</dd></div>
-          <div><dt>Itens concluídos</dt><dd>{{ d.ordens.itensConcluidos | number }}</dd></div>
-          <div><dt>Itens pendentes</dt><dd>{{ d.ordens.itensPendentes | number }}</dd></div>
-        </dl>
-        <div class="duas">
-          <div>
-            <h3>Por status <span class="apagado">{{ d.ordens.total | number }} no total</span></h3>
-            <ul class="barras">
-              @for (s of status(); track s.id) {
-                <li>
-                  <a routerLink="/ordens" [queryParams]="{ status: s.id }">{{ s.nome }}</a><div><i [style.width.%]="s.largura"></i></div><strong>{{ s.total | number }}</strong>
+  @if (linhas(); as todas) {
+    @if (editando()) { <p class="ajuda dica-painel">Arraste um bloco pela alça para mudar de lugar, inclusive entre linhas, ou use o menu dele. Tudo é salvo na hora.</p> }
+    <div class="dashboard" [class.atualizando]="carregando()" [class.editando]="editando()">
+      @for (l of todas; track l.id; let n = $index) {
+        @if (editando() || l.blocos.length) {
+          <section class="linha-painel" [attr.aria-label]="'Linha ' + (n + 1)" (dragover)="passar($event, null)" (drop)="soltar($event, l.id, l.blocos.length)">
+            @if (editando()) {
+              <div class="linha-topo">
+                <h2>Linha {{ n + 1 }}</h2>
+                <app-seletor [rotulo]="'Colunas da linha ' + (n + 1)" [opcoes]="opcoesColunas" [valor]="l.colunas" (mudou)="mudarColunas(l.id, $event)" />
+                <button type="button" class="botao" (click)="formulario.set({ linha: l.id, bloco: null })"><app-icone nome="adicionar" />Adicionar bloco</button>
+                <app-menu [rotulo]="'Mais ações da linha ' + (n + 1)">
+                  <button type="button" role="menuitem" [disabled]="n === 0" (click)="moverLinha(n, n - 1)"><app-icone nome="cima" />Mover para cima</button>
+                  <button type="button" role="menuitem" [disabled]="n === todas.length - 1" (click)="moverLinha(n, n + 1)"><app-icone nome="baixo" />Mover para baixo</button>
+                  <button type="button" role="menuitem" class="perigo" (click)="excluirLinha(l)"><app-icone nome="excluir" />Excluir linha</button>
+                </app-menu>
+              </div>
+            }
+            <ul class="blocos" [class.so-numeros]="soNumeros(l)" [style.--n]="l.colunas">
+              @for (b of l.blocos; track b.id; let i = $index) {
+                <li class="cartao" [class.arrastando]="arrastado() === b.id" [class.alvo]="alvo() === b.id && arrastado() !== b.id"
+                  (dragover)="passar($event, b.id)" (drop)="soltar($event, l.id, i)">
+                  <div class="bloco-topo">
+                    @if (editando()) { <span class="alca" draggable="true" title="Arraste para mudar de lugar" aria-hidden="true" (dragstart)="pegar($event, b.id)" (dragend)="largar()"><app-icone nome="arrastar" /></span> }
+                    <h3>{{ tituloDe(b) }}</h3>
+                    @if (editando()) {
+                      <button type="button" class="botao so-icone" title="Editar bloco" [attr.aria-label]="'Editar ' + tituloDe(b)" (click)="formulario.set({ linha: l.id, bloco: b })"><app-icone nome="editar" /></button>
+                      <app-menu [rotulo]="'Mais ações de ' + tituloDe(b)">
+                        <button type="button" role="menuitem" [disabled]="n === 0 && i === 0" (click)="mover(b.id, -1)"><app-icone nome="antes" />Mover para antes</button>
+                        <button type="button" role="menuitem" [disabled]="n === todas.length - 1 && i === l.blocos.length - 1" (click)="mover(b.id, 1)"><app-icone nome="depois" />Mover para depois</button>
+                        <button type="button" role="menuitem" (click)="duplicar(l.id, i)"><app-icone nome="duplicar" />Duplicar</button>
+                        <button type="button" role="menuitem" class="perigo" (click)="excluir(b.id)"><app-icone nome="excluir" />Excluir bloco</button>
+                      </app-menu>
+                    }
+                  </div>
+                  <app-bloco [bloco]="b" [dados]="d" [agrupamento]="agrupamento()" />
                 </li>
+              } @empty {
+                <li class="vazio">Linha vazia. Adicione um bloco ou arraste um para cá.</li>
               }
             </ul>
-          </div>
-          <div>
-            <h3>Progresso geral <span class="apagado">sem contar as canceladas</span></h3>
-            <p class="medida"><span>Itens concluídos</span><strong>{{ progresso().itens }}%</strong></p>
-            <progress [value]="d.ordens.itensConcluidos" [max]="progresso().total || 1" aria-label="Itens concluídos"></progress>
-            <p class="medida"><span>Valor atingido</span><strong>{{ progresso().valor }}%</strong></p>
-            <progress [value]="d.ordens.valorAtingido" [max]="d.ordens.valorValidas || 1" aria-label="Valor atingido"></progress>
-          </div>
-        </div>
-      </section>
+          </section>
+        }
+      }
+      @if (editando()) {
+        <button type="button" class="botao nova-linha" (click)="adicionarLinha()"><app-icone nome="adicionar" />Nova linha</button>
+      } @else if (!temBlocos()) {
+        <p class="vazio">O dashboard está sem blocos. <button type="button" class="link" (click)="editando.set(true)">Personalizar</button></p>
+      }
+      @if (mostraFabricados() && d.fabricadosSemDia.quantidade) {
+        <p class="tipo">
+          Os fabricados não incluem {{ d.fabricadosSemDia.quantidade | number }} {{ d.fabricadosSemDia.quantidade === 1 ? 'item' : 'itens' }}
+          ({{ d.fabricadosSemDia.valor | reais }}) de antes de o sistema guardar o dia da fabricação.
+        </p>
+      }
+    </div>
+
+    @if (formulario(); as f) {
+      <app-form-bloco [inicial]="f.bloco" [dados]="d" [agrupamento]="agrupamento()" (salvou)="salvarBloco($event)" (fechou)="formulario.set(null)" />
     }
-  </div>
+  }
 } @else {
   <p class="vazio">Carregando…</p>
 }

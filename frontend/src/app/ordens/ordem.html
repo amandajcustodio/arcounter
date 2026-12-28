@@ -11,7 +11,7 @@
         </div>
         <p class="datas-ordem">
           @if (o.cliente; as c) {
-            <span><span class="apagado">Cliente:</span>&ngsp;<a [routerLink]="['/clientes', c.id]">{{ c.nome }}</a></span>
+            <span><span class="apagado">Cliente:</span>&ngsp;<a class="nome-cliente" [routerLink]="['/clientes', c.id]">{{ c.nome }}</a></span>
           }
           <button type="button" class="link" (click)="mudandoCliente.set(true)">{{ o.cliente ? 'Trocar cliente' : 'Escolher cliente' }}</button>
           @if (!o.observacoes) { <button type="button" class="link" (click)="observacoes.set('')">Adicionar observações</button> }
@@ -107,14 +107,17 @@
             </div>
           </div>
           @if (l.attachments.length) { <app-pecas [linha]="l" [ocupado]="ocupado()" (marcou)="concluir(l, $event)" /> }
-          <div class="guardado">
-            @if (l.contas.length) {
-              <span class="tipo">Guardado em</span>
-              @for (c of l.contas; track c.id) { <span class="etiqueta" [title]="c.plataforma"><strong>{{ c.quantidade | number }}x</strong> {{ c.nome }}</span> }
-              @if (l.quantidade - guardado(l); as falta) { <span class="tipo">{{ falta | number }} sem conta</span> }
-            }
-            <button type="button" class="link" [attr.aria-label]="(l.contas.length ? 'Mudar contas de ' : 'Informar em que conta está ') + l.nome" (click)="guardando.set(l.id)">{{ l.contas.length ? 'Mudar contas' : 'Informar em que conta está' }}</button>
-          </div>
+          @if (l.itemConcluidos || l.contas.length) {
+            <div class="guardado">
+              @if (l.contas.length) {
+                <span class="tipo">Guardado em</span>
+                @for (c of l.contas; track c.id) { <span class="etiqueta" [title]="c.plataforma"><strong>{{ c.quantidade | number }}x</strong> {{ c.nome }}</span> }
+                @if (l.itemConcluidos > guardado(l)) { <span class="tipo">{{ l.itemConcluidos - guardado(l) | number }} sem conta</span> }
+                @if (l.itemConcluidos < guardado(l)) { <span class="excesso">{{ guardado(l) - l.itemConcluidos | number }} a mais do que o fabricado</span> }
+              }
+              <button type="button" class="link" [attr.aria-label]="(l.contas.length ? 'Mudar contas de ' : 'Informar em que conta está ') + l.nome" (click)="guardando.set(l.id)">{{ l.contas.length ? 'Mudar contas' : 'Informar em que conta está' }}</button>
+            </div>
+          }
           <details>
             <summary>Materiais e valores</summary>
             <div class="detalhes">
@@ -164,6 +167,8 @@
       }
     </ul>
   }
+
+  <app-historico-ordem [historico]="o.historico ?? []" />
 
   @if (cadastro.itens(); as itens) {
     @if (cadastro.catalogo(); as catalogo) {

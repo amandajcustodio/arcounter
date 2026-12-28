@@ -242,6 +242,16 @@ export interface Ordem {
   cliente: Pick<Cliente, 'id' | 'nome'> | null;
   itens: LinhaOrdem[];
   materiais?: MaterialDaOrdem[];
+  /** Do mais novo para o mais antigo. Só vem quando a ordem é aberta. */
+  historico?: Acontecimento[];
+}
+
+export interface Acontecimento {
+  id: number;
+  tipo: 'lancamento' | 'edicao' | 'remocao' | 'fabricacao' | 'contas' | 'entrega' | 'status';
+  texto: string;
+  /** Data e hora em ISO (UTC), ou só AAAA-MM-DD nos lançamentos anteriores ao histórico. */
+  em: string;
 }
 
 export interface NovaLinha {
@@ -254,18 +264,34 @@ export interface NovaLinha {
   valorBase?: number;
 }
 
+export type MedidaPainel =
+  | 'lancadosValor' | 'lancadosQuantidade' | 'fabricadosValor' | 'fabricadosQuantidade' | 'entreguesValor' | 'entreguesQuantidade'
+  | 'ordensQuantidade' | 'ordensValor' | 'ordensValorValidas' | 'ordensAtingido' | 'ordensRestante' | 'ordensConcluidos' | 'ordensPendentes';
+type GruposPainel = { id: string; nome: string; total: number }[];
+
 export interface Painel {
-  lancados: { quantidade: number; valor: number; serie: { dia: string; quantidade: number; valor: number }[] };
-  ordens: {
-    total: number;
-    porStatus: Record<Status, number>;
-    valorTotal: number;
-    valorValidas: number;
-    valorAtingido: number;
-    valorRestanteAndamento: number;
-    itensConcluidos: number;
-    itensPendentes: number;
-  };
+  inicio: string;
+  fim: string;
+  medidas: Record<
+    MedidaPainel,
+    { total: number; tempo: { dia: string; total: number }[]; status: GruposPainel; cliente: GruposPainel; item: GruposPainel }
+  >;
+  /** Fabricado antes de o sistema guardar o dia; não entra em nenhum período. */
+  fabricadosSemDia: { quantidade: number; valor: number };
+}
+
+/** Um dado do dashboard e como o usuário escolheu ver. As opções estão em painel/arranjo.ts. */
+export interface Bloco {
+  dado: string;
+  tipo: string;
+  /** Separado por data, status, cliente ou item; vazio quando não se separa. */
+  por: string;
+  ordem: string;
+}
+
+export interface LinhaPainel {
+  colunas: number;
+  blocos: Bloco[];
 }
 
 export interface ResumoOrdem {

@@ -6,8 +6,7 @@ export interface Ponto {
   inicio: string;
   rotulo: string;
   curto: string;
-  quantidade: number;
-  valor: number;
+  total: number;
 }
 
 // Datas sem horário são tratadas em UTC, para o horário de verão não mudar o dia.
@@ -42,7 +41,7 @@ export const diasEntre = (inicio: string, fim: string) => Math.round((+ler(fim) 
 
 /** Soma os dias em grupos e inclui os grupos sem lançamento, para o tempo não ficar com buracos. */
 export function agrupar(
-  serie: { dia: string; quantidade: number; valor: number }[], inicio: string, fim: string, por: Agrupamento,
+  serie: { dia: string; total: number }[], inicio: string, fim: string, por: Agrupamento,
 ): Ponto[] {
   const grupo = GRUPOS[por];
   const pontos = new Map<string, Ponto>();
@@ -53,15 +52,12 @@ export function agrupar(
       inicio: d,
       rotulo: por === 'dia' ? br(d) : por === 'semana' ? `${br(d)} a ${br(somarDias(d, 6))}` : `${nomeMes} de ${ano}`,
       curto: por === 'mes' ? `${nomeMes}/${ano.slice(2)}` : `${dia}/${mes}`,
-      quantidade: 0,
-      valor: 0,
+      total: 0,
     });
   }
   for (const s of serie) {
     const ponto = pontos.get(grupo.inicio(s.dia));
-    if (!ponto) continue;
-    ponto.quantidade += s.quantidade;
-    ponto.valor += s.valor;
+    if (ponto) ponto.total += s.total;
   }
   return [...pontos.values()];
 }

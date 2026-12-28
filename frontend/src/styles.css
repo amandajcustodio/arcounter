@@ -279,6 +279,7 @@ dialog .vitrine button { background: var(--painel-alto); }
 .total-ordem span { display: block; color: var(--apagado); }
 .total-ordem strong { font: 600 2.75rem/1 var(--titulo); white-space: nowrap; }
 .dica { margin-top: 0.75rem; }
+.nome-cliente { font-size: 1.3rem; font-weight: 600; line-height: 1.25; color: var(--amarelo); overflow-wrap: anywhere; }
 .titulo-ordem { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
 .datas-ordem { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; }
 .lembrete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1rem; padding: 0.75rem 1.25rem; border: 1px solid var(--verde); border-radius: 12px; }
@@ -303,6 +304,7 @@ dialog .vitrine button { background: var(--painel-alto); }
 /* Contas do jogo */
 .guardado { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; margin-top: 0.75rem; }
 .guardado .etiqueta { margin: 0; }
+.guardado .excesso { color: var(--vermelho); }
 
 /* Fabricação e entregas */
 .fabricar { padding: 1rem 0; border-top: 1px solid var(--borda); }
@@ -325,26 +327,33 @@ dialog .vitrine button { background: var(--painel-alto); }
 /* Dashboard */
 .periodo .abas { flex: none; max-width: 100%; margin: 0; }
 .filtros.periodo > input { flex: 0 1 10rem; }
-.painel { transition: opacity 0.15s; }
-.painel.atualizando { opacity: 0.55; }
-.painel progress { --cor: var(--grafico); }
+.filtros.periodo > .agrupar { flex: 0 0 11rem; margin-left: auto; }
 .numeros { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin-bottom: 1.5rem; }
-.painel section > h2 { margin-bottom: 1rem; }
 .numeros dt { color: var(--apagado); }
 .numeros dd { margin: 0; font: 600 2rem/1.2 var(--titulo); }
-.titulo-grafico { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-.titulo-grafico app-seletor { width: 11rem; }
-.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 1.5rem 2rem; }
-.duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1.5rem 3rem; }
-.duas h3 { margin-bottom: 0.75rem; }
-.duas h3 span { margin-left: 0.5rem; font-weight: 400; }
-.barras li { display: grid; grid-template-columns: 7.5rem 1fr 3rem; align-items: center; gap: 0.75rem; padding: 0.35rem 0; }
-.barras a { color: inherit; text-decoration-color: var(--borda-forte); text-underline-offset: 3px; }
-.barras i { display: block; height: 14px; background: var(--grafico); border-radius: 0 4px 4px 0; }
-.barras strong { text-align: right; }
-.medida { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 0.35rem; }
-.medida strong { font: 600 1.5rem var(--titulo); }
-.medida ~ .medida { margin-top: 1.25rem; }
+.dica-painel { margin-bottom: 1rem; }
+.dashboard { display: grid; gap: 1.25rem; transition: opacity 0.15s; }
+.dashboard.atualizando { opacity: 0.55; }
+.dashboard.editando .linha-painel { padding: 1rem; border: 1px dashed var(--borda-forte); border-radius: 14px; }
+.linha-painel { min-width: 0; }
+.linha-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+.linha-topo h2 { margin-right: auto; }
+.linha-topo app-seletor { width: 9rem; }
+/* Até --n colunas; quando não cabem com a largura mínima, quebram para a linha de baixo. */
+.blocos {
+  --minimo: 17rem; --vao: 1.25rem; display: grid; gap: var(--vao);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--minimo), (100% - (var(--n) - 1) * var(--vao)) / var(--n))), 1fr));
+}
+.blocos.so-numeros { --minimo: 9.5rem; }
+.blocos > .cartao { min-width: 0; border: 1px solid transparent; }
+.blocos > .arrastando { opacity: 0.45; }
+.blocos > .alvo { border-color: var(--amarelo); }
+.bloco-topo { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.5rem; }
+.bloco-topo h3 { flex: 1; min-width: 0; font-weight: 400; color: var(--apagado); }
+.alca { display: grid; place-items: center; flex: none; width: 2rem; height: 2.6rem; margin-left: -0.5rem; color: var(--borda-forte); border-radius: var(--raio); cursor: grab; }
+.alca:hover { color: var(--texto); background: var(--realce); }
+.alca:active { cursor: grabbing; }
+.nova-linha { min-height: 3.5rem; border-style: dashed; }
 
 /* Janelas e avisos */
 dialog { width: min(42rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0; color: var(--texto); background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; box-shadow: var(--sombra); }
@@ -438,7 +447,7 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .rodape-janela { margin-inline: -1rem; padding-inline: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  progress::-webkit-progress-value, .painel { transition: none; }
+  progress::-webkit-progress-value, .dashboard { transition: none; }
 }
 
 /* Na impressão da ordem, sai só a folha (ordens/folha-ordem.ts), em preto no branco. */

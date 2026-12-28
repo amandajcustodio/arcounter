@@ -18,6 +18,7 @@ Depois, acesse http://localhost:3000.
 | --- | --- |
 | `npm run dev` | Desenvolvimento, com atualização automática em http://localhost:4200 |
 | `npm test` | Testes da API |
+| `npm run teste` | Ambiente de teste: http://127.0.0.1:3001/teste já entra com um usuário de teste e dados de exemplo |
 | `npm run catalogo --prefix backend` | Atualiza a cópia do catálogo de ARC Raiders que acompanha o sistema |
 
 ## Dados de ARC Raiders
@@ -48,6 +49,9 @@ No computador, em `backend/data/`: o banco (`banco/`) e as fotos (`uploads/`).
 Para fazer backup, pare o servidor e copie essa pasta.
 
 O servidor local só aceita acesso do próprio computador, e nele o primeiro usuário é criado pela própria tela.
+
+O ambiente de teste tem um banco só dele, em `backend/data/teste/`. Para recomeçar do zero, pare o servidor de teste e apague essa
+pasta. A entrada sem senha existe só no `backend/scripts/teste.js`, que não vai para o site.
 
 ## Publicação no Vercel
 
@@ -88,8 +92,12 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
 - Um item que está em alguma ordem não pode ser excluído do cadastro.
 - Uma ordem pode ter um cliente. Excluir o cliente não apaga as ordens dele; elas ficam sem cliente.
 - O total comprado por um cliente soma as ordens dele, menos as canceladas. O sistema não registra pagamentos.
-- Cada item da ordem pode estar guardado em uma ou mais contas do jogo; a soma não passa da quantidade pedida.
+- Cada item da ordem pode estar guardado em uma ou mais contas do jogo; a soma não passa do que já foi fabricado
+  (em uma arma, conta a arma, mesmo que faltem attachments).
   Excluir uma conta não mexe nas ordens, só tira o que estava guardado nela.
+- O histórico, no fim da página da ordem, registra o que acontece com os itens (lançar, editar, remover, fabricar, guardar e
+  entregar) e as mudanças de status. Cliques seguidos em − e + nos fabricados viram uma linha só. Do que aconteceu antes de
+  o histórico existir, aparecem só os lançamentos e as entregas.
 - Um item oculto sai do catálogo e da escolha de itens, mas continua nas ordens e receitas em que já está.
   Uma arma é ocultada com todos os níveis.
 - Os valores ficam gravados na ordem quando o item é adicionado. Mudar o cadastro não altera ordens existentes;
@@ -101,6 +109,11 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
 - O que foi entregue conta como concluído. O contrário não: dá para concluir antes de entregar.
 - O status avança sozinho com a fabricação, menos quando a ordem está Pausada, Cancelada ou foi concluída à mão.
 - Ordens Concluídas e Canceladas guardam os nomes e as receitas de quando foram encerradas.
+- O dashboard é montado pelo usuário, em "Personalizar": linhas de 1 a 6 colunas, com blocos que mostram um dado como número,
+  gráfico ou tabela. O mesmo dado pode se repetir. O arranjo fica gravado por usuário e vale em qualquer aparelho.
 - No dashboard, itens lançados são os adicionados às ordens no período, inclusive nas canceladas.
   Os pendentes, concluídos e o valor atingido não contam ordens canceladas.
+- Os fabricados e os entregues do período contam pelo dia em que foram marcados ou entregues, também nas canceladas, com o valor
+  que o item tem na ordem. Uma arma conta como fabricada no dia em que fica completa. Desmarcar tira dos registros mais novos.
+  O que já estava fabricado antes de o sistema guardar o dia fica fora dos períodos, e o dashboard avisa quanto é.
 - No banco e na API, todo valor em dinheiro é um número inteiro de centavos.

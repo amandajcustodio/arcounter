@@ -207,12 +207,49 @@ const MIGRACOES = {
     ALTER TABLE ordem_itens ADD CONSTRAINT ordem_itens_ordem_id_fkey FOREIGN KEY (ordem_id) REFERENCES ordens(id) ON DELETE CASCADE;
     SELECT setval(pg_get_serial_sequence('ordens', 'id'), (SELECT COALESCE(MAX(id), 0) + 1 FROM ordens), false);
   `,
+  // Explicado em historico.js. "em" é data e hora em ISO; nos lançamentos anteriores ao histórico, só o dia, que é o que se sabe.
+  '10-historico': `
+    CREATE TABLE historico (
+      id       INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      ordem_id INTEGER NOT NULL REFERENCES ordens(id) ON DELETE CASCADE,
+      tipo     TEXT    NOT NULL,
+      texto    TEXT    NOT NULL,
+      -- Sem referência: a linha pode sair da ordem, e o histórico dela fica.
+      linha_id INTEGER,
+      parte    TEXT,
+      de       INTEGER,
+      em       TEXT    NOT NULL
+    );
+    CREATE INDEX idx_historico_ordem ON historico (ordem_id);
+    CREATE INDEX idx_historico_linha ON historico (linha_id);
+    INSERT INTO historico (ordem_id, tipo, texto, linha_id, em)
+      SELECT ordem_id, tipo, texto, linha_id, em FROM (
+        SELECT oi.ordem_id, 'lancamento' AS tipo, 'Lançou ' || oi.quantidade || 'x ' || i.nome AS texto, oi.id AS linha_id, oi.lancado_em AS em
+        FROM ordem_itens oi JOIN itens i ON i.id = oi.item_id
+        UNION ALL
+        SELECT oi.ordem_id, 'entrega', 'Entregou ' || e.quantidade || 'x ' || i.nome, oi.id, e.data
+        FROM entregas e JOIN ordem_itens oi ON oi.id = e.ordem_item_id JOIN itens i ON i.id = oi.item_id
+      ) antigos ORDER BY em, linha_id;
+  `,
+  // Escolhas de aparência do usuário, como o arranjo do dashboard.
+  '11-preferencias': 'CREATE TABLE preferencias (chave TEXT PRIMARY KEY, valor JSONB NOT NULL);',
+  // Explicado em conclusao.js. Do que já estava fabricado não se sabe o dia, e ele fica vazio em vez de virar um palpite.
+  '12-fabricacoes': `
+    CREATE TABLE fabricacoes (
+      id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      ordem_item_id INTEGER NOT NULL REFERENCES ordem_itens(id) ON DELETE CASCADE,
+      quantidade    INTEGER NOT NULL CHECK (quantidade > 0),
+      dia           TEXT
+    );
+    CREATE INDEX idx_fabricacoes_ordem_item ON fabricacoes (ordem_item_id);
+    INSERT INTO fabricacoes (ordem_item_id, quantidade) SELECT id, concluidos FROM ordem_itens WHERE concluidos > 0 ORDER BY id;
+  `,
 };
 
 /** Todas as tabelas de uma área. */
 const TABELAS = [
   'itens', 'valores_upgrades', 'catalogo', 'itens_importados', 'clientes', 'ordens', 'ordem_itens', 'entregas', 'contas',
-  'ordem_item_contas', 'backups', 'migracoes',
+  'ordem_item_contas', 'historico', 'preferencias', 'fabricacoes', 'backups', 'migracoes',
 ];
 
 const nomeDaArea = (usuarioId) => {

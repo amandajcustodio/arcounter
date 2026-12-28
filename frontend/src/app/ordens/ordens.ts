@@ -32,7 +32,7 @@ import { Marcacao } from './pecas';
             <li class="cartao ordem">
               <div class="ordem-titulo">
                 <h2><a [routerLink]="['/ordens', o.ordem.id]">Ordem {{ o.ordem.id }}</a></h2>
-                @if (o.ordem.cliente; as c) { <p class="tipo">{{ c.nome }}</p> }
+                @if (o.ordem.cliente; as c) { <p class="nome-cliente">{{ c.nome }}</p> }
                 <span class="situacao" [class]="o.ordem.status">{{ rotulos[o.ordem.status] }}</span>
               </div>
               <div class="ordem-itens">

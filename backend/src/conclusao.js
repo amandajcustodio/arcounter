@@ -25,4 +25,24 @@ function paraGravar(feitos) {
   return [Math.min(...quantidades), JSON.stringify(quantidades.length > 1 ? feitos : {})];
 }
 
-module.exports = { ARMA, lerFeitos, trocarAttachments, paraGravar };
+/**
+ * Guarda em que dia as unidades ficaram completas. A soma de "fabricacoes" é sempre igual a "concluidos":
+ * desmarcar tira dos registros mais novos, para corrigir um engano de hoje sem mexer no que foi feito antes.
+ */
+async function datarFabricacao(consultar, linhaId, antes, depois, dia) {
+  if (depois > antes) {
+    await consultar('INSERT INTO fabricacoes (ordem_item_id, quantidade, dia) VALUES ($1, $2, $3)', [linhaId, depois - antes, dia]);
+    return;
+  }
+  let tirar = antes - depois;
+  if (!tirar) return;
+  const registros = await consultar('SELECT id, quantidade FROM fabricacoes WHERE ordem_item_id = $1 ORDER BY id DESC', [linhaId]);
+  for (const { id, quantidade } of registros) {
+    if (!tirar) return;
+    if (quantidade <= tirar) await consultar('DELETE FROM fabricacoes WHERE id = $1', [id]);
+    else await consultar('UPDATE fabricacoes SET quantidade = quantidade - $1 WHERE id = $2', [tirar, id]);
+    tirar -= Math.min(quantidade, tirar);
+  }
+}
+
+module.exports = { ARMA, lerFeitos, trocarAttachments, paraGravar, datarFabricacao };

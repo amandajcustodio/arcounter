@@ -6,6 +6,12 @@ const TRACOS = {
   clientes: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 20c0-3.5 3.5-5.5 8-5.5s8 2 8 5.5',
   painel: 'M4 20h16M7 20v-6M12 20V6M17 20v-9',
   mais: 'M5 12h.01M12 12h.01M19 12h.01',
+  arrastar: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  antes: 'M19 12H5M11 6l-6 6 6 6',
+  depois: 'M5 12h14M13 6l6 6-6 6',
+  cima: 'M12 19V5M6 11l6-6 6 6',
+  baixo: 'M12 5v14M6 13l6 6 6-6',
+  duplicar: 'M9 9h11v11H9zM15 9V4H4v11h5',
   adicionar: 'M12 5v14M5 12h14',
   voltar: 'M15 5l-7 7 7 7',
   editar: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
@@ -26,7 +32,7 @@ export type NomeIcone = keyof typeof TRACOS;
 
 @Component({
   selector: 'app-icone',
-  template: `<svg [class.pontos]="nome() === 'mais'" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="traco()" /></svg>`,
+  template: `<svg [class.pontos]="nome() === 'mais' || nome() === 'arrastar'" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="traco()" /></svg>`,
   styles: `
     :host { display: inline-grid; flex: none; width: 1.25rem; height: 1.25rem; }
     svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
