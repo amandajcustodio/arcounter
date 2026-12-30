@@ -58,7 +58,7 @@ import { FiltroOrdens, OPCOES_ANDAMENTO, OPCOES_ENTREGA, OPCOES_SEQUENCIA, conta
     :host { display: block; }
     .principais { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: 0.75rem; }
     @media (min-width: 900px) { .campo-busca { grid-column: span 2; } }
-    @media (max-width: 640px) { .principais { grid-template-columns: 1fr 1fr; } .campo-busca { grid-column: 1 / -1; } }
+    @media (max-width: 640px) { .principais { grid-template-columns: repeat(2, minmax(0, 1fr)); } .campo-busca { grid-column: 1 / -1; } }
     details { margin-top: 0.5rem; }
     .outros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: 0.75rem 1.5rem; padding: 0.5rem 0; }
     fieldset { display: flex; align-items: center; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
