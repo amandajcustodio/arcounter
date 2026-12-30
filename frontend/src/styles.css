@@ -204,8 +204,9 @@ dialog h3 { margin: 1.25rem 0 0.35rem; }
 /* Lista de ordens */
 .resultado { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
 .lista-ordens { display: grid; gap: 0.75rem; }
-.ordem { position: relative; display: grid; grid-template-columns: 9rem minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(9rem, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
+.ordem { position: relative; display: grid; grid-template-columns: 12rem minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(9rem, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
 .ordem:hover { background: var(--painel-alto); }
+.ordem .nome-cliente { font-size: 1.15rem; }
 .ordem h2 a { color: inherit; text-decoration: none; }
 /* O cartão inteiro abre a ordem; os botões ficam por cima. */
 .ordem h2 a::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
@@ -399,7 +400,7 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .linha > .icones { grid-area: 1 / 4; }
   .linha > .coluna { grid-row: 2; grid-column: 1 / 3; }
   .linha > .coluna + .coluna { grid-column: 3 / 5; }
-  .ordem { grid-template-columns: 9rem minmax(0, 1fr) auto; }
+  .ordem { grid-template-columns: 12rem minmax(0, 1fr) auto; }
   .ordem .acoes { grid-area: 1 / 3; }
   .ordem dl { grid-column: 1 / 3; }
   .ordem-progresso { grid-column: 1 / -1; }
@@ -431,7 +432,8 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .ordem { grid-template-columns: minmax(0, 1fr) auto; }
   .ordem .acoes { grid-area: auto; grid-column: 1 / -1; }
   .ordem .acoes .botao:not(.so-icone) { flex: 1; }
-  .ordem-titulo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .ordem-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+  .ordem-titulo .nome-cliente { flex: 1 0 100%; order: 1; }
   .ordem > * { grid-column: 1 / -1; }
   .ordem dl { grid-column: 1 / -1; }
   .linha { grid-template-columns: 4rem minmax(0, 1fr) auto; gap: 0.75rem 1rem; }

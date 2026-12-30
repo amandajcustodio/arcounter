@@ -257,6 +257,8 @@ const MIGRACOES = {
       ADD COLUMN nicks        JSONB NOT NULL DEFAULT '[]',
       ADD COLUMN nick_exibido TEXT  NOT NULL DEFAULT '';
   `,
+  // Com um nick exibido: verdadeiro mostra "Nome - Nick"; falso, só o nick.
+  '15-nome-e-nick-juntos': 'ALTER TABLE clientes ADD COLUMN nick_com_nome BOOLEAN NOT NULL DEFAULT FALSE;',
 };
 
 /** Todas as tabelas de uma área. */

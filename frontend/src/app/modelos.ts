@@ -230,7 +230,9 @@ export interface Cliente {
   nicks: string[];
   /** Um dos nicks; vazio, o cliente aparece pelo nome. */
   nickExibido: string;
-  /** Como aparece no sistema: o nick exibido ou o nome. Quem calcula é o servidor. */
+  /** Com um nick exibido: aparece "Nome - Nick" em vez de só o nick. */
+  nickComNome: boolean;
+  /** Como aparece no sistema: o nome, o nick exibido ou os dois. Quem calcula é o servidor. */
   exibicao: string;
   contato: string;
   origem: string;
@@ -245,7 +247,7 @@ export type DadosCliente = Omit<Cliente, 'id' | 'exibicao'>;
 /** O nome e os nicks que não são o que aparece. */
 export function outrosNomes(c: Cliente): string {
   const nicks = c.nicks.filter((n) => n !== c.nickExibido);
-  return [c.nickExibido && `Nome: ${c.nome}`, nicks.length && `${nicks.length === 1 ? 'Nick' : 'Nicks'}: ${nicks.join(', ')}`].filter(Boolean).join(' · ');
+  return [c.nickExibido && !c.nickComNome && `Nome: ${c.nome}`, nicks.length && `${nicks.length === 1 ? 'Nick' : 'Nicks'}: ${nicks.join(', ')}`].filter(Boolean).join(' · ');
 }
 
 export interface Ordem {

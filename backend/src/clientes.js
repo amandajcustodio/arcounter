@@ -1,9 +1,9 @@
 const express = require('express');
 const { ErroHttp, idDaRota, lista, texto, textoLivre } = require('./validacao');
 
-/** Como o cliente aparece no sistema: pelo nick escolhido ou, sem um, pelo nome. */
-const EXIBICAO = "COALESCE(NULLIF(nick_exibido, ''), nome)";
-const CAMPOS = `id, nome, nicks, nick_exibido AS "nickExibido", ${EXIBICAO} AS exibicao, contato, origem, observacoes, nota, comentario_nota AS "comentarioNota"`;
+/** Como o cliente aparece no sistema: pelo nome, pelo nick escolhido ou pelos dois ("Nome - Nick"). */
+const EXIBICAO = "CASE WHEN nick_exibido = '' THEN nome WHEN nick_com_nome THEN nome || ' - ' || nick_exibido ELSE nick_exibido END";
+const CAMPOS = `id, nome, nicks, nick_exibido AS "nickExibido", nick_com_nome AS "nickComNome", ${EXIBICAO} AS exibicao, contato, origem, observacoes, nota, comentario_nota AS "comentarioNota"`;
 
 /** De meia em meia estrela, até 5. Sem nota, fica sem avaliação. */
 function nota(valor) {
@@ -14,13 +14,13 @@ function nota(valor) {
   return valor;
 }
 
-/** Os nicks, sem vazios nem repetidos, e qual deles aparece no lugar do nome. */
+/** Os nicks, sem vazios nem repetidos, qual deles aparece e se vem junto com o nome. */
 function nicks(corpo) {
   const todos = lista(corpo.nicks ?? [], 'os nicks', 20).map((n) => textoLivre(n, 'cada nick', 100)).filter(Boolean);
   const unicos = [...new Set(todos)];
   const exibido = textoLivre(corpo.nickExibido, 'o nick exibido', 100);
   if (exibido && !unicos.includes(exibido)) throw new ErroHttp(400, 'O nick escolhido para aparecer não está na lista de nicks.');
-  return [JSON.stringify(unicos), exibido];
+  return [JSON.stringify(unicos), exibido, exibido !== '' && corpo.nickComNome === true];
 }
 
 const validar = (corpo = {}) => [
@@ -52,8 +52,8 @@ function rotasClientes(db) {
 
   rotas.post('/', async (req, res) => {
     const [cliente] = await db.consultar(
-      `INSERT INTO clientes (nome, contato, origem, observacoes, nota, comentario_nota, nicks, nick_exibido)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${CAMPOS}`,
+      `INSERT INTO clientes (nome, contato, origem, observacoes, nota, comentario_nota, nicks, nick_exibido, nick_com_nome)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${CAMPOS}`,
       validar(req.body),
     );
     res.status(201).json(cliente);
@@ -65,7 +65,7 @@ function rotasClientes(db) {
       encontrado(
         await db.consultar(
           `UPDATE clientes SET nome = $1, contato = $2, origem = $3, observacoes = $4, nota = $5, comentario_nota = $6,
-             nicks = $7, nick_exibido = $8 WHERE id = $9 RETURNING ${CAMPOS}`,
+             nicks = $7, nick_exibido = $8, nick_com_nome = $9 WHERE id = $10 RETURNING ${CAMPOS}`,
           [...validar(req.body), id],
         ),
       ),
