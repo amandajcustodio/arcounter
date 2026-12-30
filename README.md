@@ -110,8 +110,8 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
   ao editar o item na ordem, dá para trazer os preços atuais do catálogo.
 - O valor de uma arma é o dela mais o dos attachments e upgrades escolhidos.
 - Os materiais de uma arma incluem os dos níveis anteriores. Itens feitos em lote, como munição, contam lotes inteiros.
-- Em uma arma com attachments, a arma e cada attachment podem ser lançados separados. A arma só conta como concluída, inclusive
-  no valor atingido, quando todos estão prontos. Os upgrades seguem a arma.
+- A arma, cada amplificação (upgrade) e cada attachment podem ser lançados separados. A arma só conta como concluída, inclusive
+  no valor atingido, quando todos estão prontos.
 - O que foi entregue conta como concluído. O contrário não: dá para concluir antes de entregar.
 - O status avança sozinho com a fabricação, menos quando a ordem está Pausada, Cancelada ou foi concluída à mão.
 - Ordens Concluídas e Canceladas guardam os nomes e as receitas de quando foram encerradas.

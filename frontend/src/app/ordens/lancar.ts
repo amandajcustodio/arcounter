@@ -41,7 +41,7 @@ import { Conta, LinhaOrdem, Ordem, pecasDaLinha, semConta } from '../modelos';
               }
             </app-escolher-conta>
           } @else {
-            <p class="ajuda">As contas guardam só a arma, então o attachment não pede conta.</p>
+            <p class="ajuda">As contas guardam só a arma, então esta peça não pede conta.</p>
           }
           <div class="rodape-janela">
             @if (problema()) { <p class="atrasada" role="alert">{{ problema() }}</p> }
@@ -65,7 +65,7 @@ export class Lancar implements OnInit {
   private readonly avisos = inject(Avisos);
 
   readonly linha = input.required<LinhaOrdem>();
-  /** "arma" ou o id do attachment. Sem ela, vale para o item inteiro, com os attachments. */
+  /** "arma" ou o id do attachment ou da amplificação. Sem ela, vale para a arma completa. */
   readonly parte = input<string | number>();
   readonly salvou = output<Ordem>();
   readonly fechou = output<void>();

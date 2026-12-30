@@ -1,7 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { ReaisPipe } from '../comum/reais';
-import { LinhaOrdem, Ordem, ROTULO_STATUS, pecasDaLinha, resumir } from '../modelos';
+import { LinhaOrdem, Ordem, ROTULO_STATUS, pecasDaLinha, resumir, temPecas } from '../modelos';
 
 /** A ordem em papel (ou PDF). Só aparece na impressão; o que muda na página está no fim de styles.css. */
 @Component({
@@ -24,7 +24,6 @@ import { LinhaOrdem, Ordem, ROTULO_STATUS, pecasDaLinha, resumir } from '../mode
           <tr>
             <td>
               <strong>{{ l.nome }}</strong>
-              @if (extras(l); as e) { <small>{{ e }}</small> }
               @if (l.contas.length) { <small>Guardado em: {{ guardado(l) }}</small> }
               @if (l.observacao) { <small>Obs.: {{ l.observacao }}</small> }
             </td>
@@ -34,10 +33,10 @@ import { LinhaOrdem, Ordem, ROTULO_STATUS, pecasDaLinha, resumir } from '../mode
             <td>{{ l.valorUnitario ? (l.valorUnitario | reais) : 'Sem preço' }}</td>
             <td>{{ l.valorTotal | reais }}</td>
           </tr>
-          @if (l.attachments.length) {
+          @if (temPecas(l)) {
             @for (p of pecas(l); track p.parte) {
               <tr class="peca">
-                <td>{{ p.slot ? 'Attachment: ' + p.nome : 'Arma' }}</td><td>{{ l.quantidade | number }}</td><td>{{ p.feitos | number }}</td>
+                <td>{{ p.parte === 'arma' ? p.rotulo : p.rotulo + ': ' + p.nome }}</td><td>{{ l.quantidade | number }}</td><td>{{ p.feitos | number }}</td>
                 <td colspan="3">{{ p.feitos === l.quantidade ? 'Pronto' : 'Falta ' + (l.quantidade - p.feitos | number) }}</td>
               </tr>
             }
@@ -115,13 +114,9 @@ export class FolhaOrdem {
   protected readonly resumo = computed(() => resumir(this.ordem()));
 
   protected readonly pecas = pecasDaLinha;
+  protected readonly temPecas = temPecas;
 
   protected guardado(l: LinhaOrdem) {
     return l.contas.map((c) => `${c.quantidade}x ${c.nome}`).join(', ');
-  }
-
-  /** Os attachments saem em linhas próprias, com o andamento de cada um. */
-  protected extras(l: LinhaOrdem) {
-    return l.upgrades.map((x) => x.nome).join(', ');
   }
 }

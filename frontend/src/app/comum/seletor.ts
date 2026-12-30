@@ -84,7 +84,7 @@ let contador = 0;
     ul { max-height: 18rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; outline: none; }
     li { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.6rem; border-radius: 4px; cursor: pointer; }
     li app-foto-item { width: 2.25rem; }
-    li .texto { white-space: normal; }
+    li .texto { white-space: normal; overflow-wrap: anywhere; }
     .grande ul { max-height: min(26rem, 60dvh); }
     .grande li { gap: 0.9rem; font-size: 1.15rem; font-weight: 600; }
     .grande li app-foto-item { flex: none; width: 4rem; }

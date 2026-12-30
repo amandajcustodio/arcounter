@@ -262,11 +262,11 @@ dialog .vitrine button { background: var(--painel-alto); }
 .resumo { position: sticky; top: 5rem; display: flex; flex-direction: column; max-height: calc(100dvh - 6rem); scroll-margin-top: 5rem; }
 .resumo h2 span { margin-left: 0.4rem; font: 400 1rem 'Barlow', sans-serif; color: var(--apagado); }
 .resumo > ul { flex: 1; min-height: 6rem; margin: 0.5rem -0.5rem 0 0; padding-right: 0.5rem; overflow-y: auto; }
-.resumo li:not(.vazio) { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid var(--borda); }
-.resumo li app-foto-item { width: 3rem; }
-.resumo li .nome { font-weight: 600; }
-.resumo li app-passos { grid-area: 2 / 1 / 3 / -1; }
-.resumo li .preco { grid-area: 2 / 1 / 3 / -1; justify-self: end; }
+.resumo > ul li:not(.vazio) { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid var(--borda); }
+.resumo > ul li app-foto-item { width: 3rem; }
+.resumo > ul li .nome { font-weight: 600; }
+.resumo > ul li app-passos { grid-area: 2 / 1 / 3 / -1; }
+.resumo > ul li .preco { grid-area: 2 / 1 / 3 / -1; justify-self: end; }
 .fecho-ordem { display: grid; gap: 0.6rem; padding-top: 1rem; }
 .soma { display: flex; align-items: baseline; justify-content: space-between; }
 .alerta { padding: 0.5rem 0.75rem; font-size: 0.95rem; background: var(--realce); border-radius: var(--raio); }

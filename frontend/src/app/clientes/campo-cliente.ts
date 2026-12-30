@@ -1,28 +1,26 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
-import { Icone } from '../comum/icone';
 import { Opcao, Seletor } from '../comum/seletor';
-import { Cliente, outrosNomes } from '../modelos';
+import { Cliente } from '../modelos';
 import { FormCliente } from './form-cliente';
 
 /** Escolhe o cliente de uma ordem, ou cadastra um na hora. */
 @Component({
   selector: 'app-campo-cliente',
-  imports: [Seletor, FormCliente, Icone],
+  imports: [Seletor, FormCliente],
   template: `
-    <label for="cliente-da-ordem">Cliente</label>
-    <div class="campo">
-      <app-seletor idCampo="cliente-da-ordem" [opcoes]="opcoes()" [valor]="valor() ?? 0" [desativado]="ocupado() || !clientes()"
-        (mudou)="mudou.emit($event || null)" />
-      <button type="button" class="botao" [disabled]="ocupado()" (click)="cadastrando.set(true)"><app-icone nome="adicionar" />Novo</button>
+    <div class="topo-campo">
+      <label for="cliente-da-ordem">Cliente</label>
+      <button type="button" class="link" [disabled]="ocupado()" (click)="cadastrando.set(true)">Novo cliente</button>
     </div>
+    <app-seletor idCampo="cliente-da-ordem" [opcoes]="opcoes()" [valor]="valor() ?? 0" [desativado]="ocupado() || !clientes()"
+      (mudou)="mudou.emit($event || null)" />
     @if (cadastrando()) { <app-form-cliente (salvou)="cadastrado($event)" (fechou)="cadastrando.set(false)" /> }
   `,
   styles: `
     :host { display: block; }
-    .campo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
-    .campo .botao { min-height: 0; }
+    .topo-campo { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
   `,
 })
 export class CampoCliente {
@@ -35,9 +33,10 @@ export class CampoCliente {
 
   protected readonly clientes = signal<Cliente[] | null>(null);
   protected readonly cadastrando = signal(false);
+  /** Só o nome de exibição aparece; a busca encontra também pelo resto. */
   protected readonly opcoes = computed<Opcao<number>[]>(() => [
     { valor: 0, rotulo: 'Sem cliente' },
-    ...(this.clientes() ?? []).map((c) => ({ valor: c.id, rotulo: c.exibicao, detalhe: [outrosNomes(c), c.contato, c.origem].filter(Boolean).join(' · ') })),
+    ...(this.clientes() ?? []).map((c) => ({ valor: c.id, rotulo: c.exibicao, busca: [c.nome, ...c.nicks, c.contato, c.origem].join(' ') })),
   ]);
 
   constructor() {

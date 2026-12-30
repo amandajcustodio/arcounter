@@ -2,8 +2,8 @@ const express = require('express');
 const { catalogoComValores } = require('./catalogo');
 const { validarConfiguracao } = require('./armas');
 const { carregarReceitas, montarPartes, consolidar } = require('./materiais');
-const { ARMA, lerFeitos, trocarAttachments, paraGravar, datarFabricacao } = require('./conclusao');
-const { ROTULO_STATUS, registrar, registrarFabricacao, descreverEdicao, listarHistorico } = require('./historico');
+const { ARMA, lerFeitos, trocarPecas, paraGravar, datarFabricacao } = require('./conclusao');
+const { ROTULO_STATUS, nomeDaPeca, registrar, registrarFabricacao, descreverEdicao, listarHistorico } = require('./historico');
 const { EXIBICAO } = require('./clientes');
 const { ErroHttp, inteiro, centavos, lista, textoLivre, idDaRota, dia, momento } = require('./validacao');
 
@@ -74,9 +74,10 @@ async function carregarOrdens(consultar, id = null) {
         ...linha,
         // Ordem encerrada: vale o que estava no cadastro quando ela foi encerrada.
         ...registro,
-        // "concluidos" são as unidades completas; aqui, a arma sozinha e cada attachment.
+        // "concluidos" são as unidades completas; aqui, a arma sozinha e cada peça dela.
         itemConcluidos: feitos[ARMA],
         attachments: linha.attachments.map((a) => ({ ...a, concluidos: feitos[a.itemId] })),
+        upgrades: linha.upgrades.map((u) => ({ ...u, concluidos: feitos[u.id] })),
         valorUnitario,
         valorTotal: valorUnitario * linha.quantidade,
         valorConcluido: valorUnitario * linha.concluidos,
@@ -147,7 +148,7 @@ function rotasOrdens(db) {
   /** Chamado depois de cada mudança nos itens ou no que já foi concluído. */
   const atualizarStatus = async (consultar, id, ordem) => {
     const linhas = await consultar(
-      'SELECT quantidade, concluidos, partes_feitas AS "partesFeitas", attachments FROM ordem_itens WHERE ordem_id = $1',
+      'SELECT quantidade, concluidos, partes_feitas AS "partesFeitas", attachments, upgrades FROM ordem_itens WHERE ordem_id = $1',
       [id],
     );
     const completa = linhas.length > 0 && linhas.every((l) => l.concluidos >= l.quantidade);
@@ -341,7 +342,7 @@ function rotasOrdens(db) {
         attachments = manter(nova.attachments, attachments, 'itemId');
         upgrades = manter(nova.upgrades, upgrades, 'id');
       }
-      const feitos = trocarAttachments(lerFeitos(linha), attachments, linha.entregue);
+      const feitos = trocarPecas(lerFeitos(linha), { attachments, upgrades }, linha.entregue);
       const prontos = Math.max(...Object.values(feitos));
       if (quantidade < prontos) {
         throw new ErroHttp(400, `Já foram concluídos ${prontos}. A quantidade não pode ser menor que isso.`);
@@ -372,7 +373,7 @@ function rotasOrdens(db) {
     await datarFabricacao(consultar, linha.id, linha.concluidos, concluidos, hoje());
   };
 
-  /** Quantas unidades já foram fabricadas. Com "parte" ("arma" ou o id do attachment), só daquela peça; sem, de todas. */
+  /** Quantas unidades já foram fabricadas. Com "parte" ("arma" ou o id do attachment ou upgrade), só daquela peça; sem, de todas. */
   rotas.put('/ordem-itens/:id/concluidos', async (req, res) => {
     const concluidos = inteiro(req.body?.concluidos, 'a quantidade concluída', 0);
     const ordemId = await db.transacao(async (consultar) => {
@@ -386,7 +387,7 @@ function rotasOrdens(db) {
       const feitos = lerFeitos(linha);
       const partes = req.body.parte === undefined ? Object.keys(feitos) : [String(req.body.parte)];
       if (!partes.every((p) => Object.hasOwn(feitos, p))) {
-        throw new ErroHttp(400, 'Este attachment não está mais na arma. Recarregue a página.');
+        throw new ErroHttp(400, 'Esta peça não está mais na arma. Recarregue a página.');
       }
       const antes = { ...feitos };
       for (const parte of partes) feitos[parte] = concluidos;
@@ -430,7 +431,7 @@ function rotasOrdens(db) {
 
   /**
    * Lança o que foi fabricado, direto em uma conta (sem conta, fica avulso). Com "tirar", desfaz um lançamento errado.
-   * Com "parte" ("arma" ou o id do attachment), só daquela peça; sem, de todas. As contas guardam a arma, não os attachments.
+   * Com "parte" ("arma" ou o id do attachment ou upgrade), só daquela peça; sem, de todas. As contas guardam só a arma.
    */
   rotas.post('/ordem-itens/:id/lancamentos', async (req, res) => {
     const quantidade = inteiro(req.body?.quantidade, 'a quantidade', 1);
@@ -441,10 +442,10 @@ function rotasOrdens(db) {
       const feitos = lerFeitos(linha);
       const partes = req.body.parte === undefined ? Object.keys(feitos) : [String(req.body.parte)];
       if (!partes.every((p) => Object.hasOwn(feitos, p))) {
-        throw new ErroHttp(400, 'Este attachment não está mais na arma. Recarregue a página.');
+        throw new ErroHttp(400, 'Esta peça não está mais na arma. Recarregue a página.');
       }
       const comArma = partes.includes(ARMA);
-      if (contaId !== null && !comArma) throw new ErroHttp(400, 'Só a arma fica em uma conta, não os attachments.');
+      if (contaId !== null && !comArma) throw new ErroHttp(400, 'Só a arma fica em uma conta, não as peças dela.');
       const maximo = Math.max(0, Math.min(...partes.map((p) => (tirar ? feitos[p] - linha.entregue : linha.quantidade - feitos[p]))));
       if (quantidade > maximo) {
         throw new ErroHttp(400, tirar ? `Dá para tirar no máximo ${maximo}: o resto não foi lançado ou já foi entregue.` : `Só falta lançar ${maximo}.`);
@@ -457,9 +458,8 @@ function rotasOrdens(db) {
       for (const p of partes) feitos[p] += diferenca;
       await gravarFeitos(consultar, linha, feitos);
 
-      const peca = linha.attachments.find((a) => partes.length === 1 && String(a.itemId) === partes[0]);
-      const so = !peca && linha.attachments.length && partes.length === 1 ? ', só a arma' : '';
-      const nome = (peca ? `${peca.nome} (${linha.nome})` : linha.nome) + so;
+      const soUma = partes.length === 1 && Object.keys(feitos).length > 1;
+      const nome = soUma ? nomeDaPeca(linha, partes[0]) + (comArma ? ', só a arma' : '') : linha.nome;
       const total = Math.min(...partes.map((p) => feitos[p]));
       const texto = `${tirar ? 'Tirou dos lançados' : 'Lançou'} ${quantidade}x ${nome}${conta && `, ${tirar ? 'da' : 'na'} conta ${conta}`}. Total lançado: ${total} de ${linha.quantidade}`;
       await registrar(consultar, linha.ordemId, 'producao', texto, { linhaId: linha.id });

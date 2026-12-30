@@ -71,14 +71,14 @@
               <h2>{{ l.quantidade | number }}x {{ l.nome }}</h2>
               @if (l.attachments.length || l.upgrades.length) {
                 <p>
-                  @for (a of l.attachments; track a.itemId) { <span class="etiqueta">{{ a.nome }}</span> }
                   @for (u of l.upgrades; track u.id) { <span class="etiqueta upgrade">{{ u.nome }}</span> }
+                  @for (a of l.attachments; track a.itemId) { <span class="etiqueta">{{ a.nome }}</span> }
                 </p>
               }
               @if (l.observacao) { <p class="tipo">“{{ l.observacao }}”</p> }
             </div>
             <div class="coluna">
-              <p class="tipo">{{ l.attachments.length ? 'Armas completas lançadas' : 'Total lançado' }}</p>
+              <p class="tipo">{{ temPecas(l) ? 'Armas completas lançadas' : 'Total lançado' }}</p>
               <app-lancados [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [podeLancar]="podeLancar(l)" (lancar)="lancando.set({ linhaId: l.id })" />
             </div>
             <div class="coluna">
@@ -100,7 +100,7 @@
               <button type="button" class="botao so-icone apagar" title="Remover da ordem" [attr.aria-label]="'Remover ' + l.nome + ' da ordem'" (click)="removerLinha(l)"><app-icone nome="excluir" /></button>
             </div>
           </div>
-          @if (l.attachments.length) { <app-pecas [linha]="l" (lancar)="lancando.set({ linhaId: l.id, parte: $event })" /> }
+          @if (temPecas(l)) { <app-pecas [linha]="l" (lancar)="lancando.set({ linhaId: l.id, parte: $event })" /> }
           @if (l.contas.length || semConta(l) > 0) {
             <div class="guardado">
               @if (l.contas.length) {
@@ -143,8 +143,8 @@
                 <h3>Como o valor é formado</h3>
                 <dl class="contas">
                   <div><dt>{{ l.nome }}</dt><dd>{{ l.valorBase | reais }}</dd></div>
+                  @for (u of l.upgrades; track u.id) { <div><dt>Amplificação: {{ u.nome }}</dt><dd>{{ u.valor | reais }}</dd></div> }
                   @for (a of l.attachments; track a.itemId) { <div><dt>{{ rotulosSlot[a.slot] }}: {{ a.nome }}</dt><dd>{{ a.valor | reais }}</dd></div> }
-                  @for (u of l.upgrades; track u.id) { <div><dt>Upgrade: {{ u.nome }}</dt><dd>{{ u.valor | reais }}</dd></div> }
                   <div class="soma-linha"><dt>Por unidade</dt><dd>{{ l.valorUnitario | reais }}</dd></div>
                   <div><dt>Já atingido</dt><dd>{{ l.valorConcluido | reais }}</dd></div>
                   <div><dt>Entrou na ordem em</dt><dd>{{ l.lancadoEm | date: 'dd/MM/yyyy' }}</dd></div>

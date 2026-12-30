@@ -16,7 +16,7 @@ import { FotoItem } from '../itens/foto-item';
 import { Partes } from '../itens/partes';
 import { Entrada } from '../itens/vitrine';
 import {
-  Entrega, Item, LinhaOrdem, NovaLinha, Ordem, ROTULO_SLOT, ROTULO_STATUS, STATUS, Status, prazo, resumir, semConta,
+  Entrega, Item, LinhaOrdem, NovaLinha, Ordem, ROTULO_SLOT, ROTULO_STATUS, STATUS, Status, pecasDaLinha, prazo, resumir, semConta, temPecas,
 } from '../modelos';
 import { Entregas } from './entregas';
 import { EscolherItem } from './escolher-item';
@@ -50,6 +50,7 @@ export class OrdemPagina implements OnInit {
   protected readonly rotulosSlot = ROTULO_SLOT;
   protected readonly prazo = prazo;
   protected readonly semConta = semConta;
+  protected readonly temPecas = temPecas;
   protected readonly opcoesStatus: Opcao<Status>[] = STATUS.map((s) => ({ valor: s, rotulo: ROTULO_STATUS[s] }));
 
   protected readonly ordem = signal<Ordem | null>(null);
@@ -177,10 +178,10 @@ export class OrdemPagina implements OnInit {
     }
   }
 
-  /** Em uma arma com attachments, o botão da linha lança tudo junto; se sobraram só peças soltas, cada uma tem o seu. */
+  /** Em uma arma com várias peças, o botão da linha lança tudo junto; se sobraram só peças soltas, cada uma tem o seu. */
   protected podeLancar(l: LinhaOrdem) {
-    if (!l.attachments.length) return l.entregue < l.quantidade;
-    return Math.max(l.itemConcluidos, ...l.attachments.map((a) => a.concluidos)) < l.quantidade;
+    if (!temPecas(l)) return l.entregue < l.quantidade;
+    return Math.max(...pecasDaLinha(l).map((p) => p.feitos)) < l.quantidade;
   }
 
   protected async guardar(linha: LinhaOrdem, contas: { contaId: number; quantidade: number }[]) {

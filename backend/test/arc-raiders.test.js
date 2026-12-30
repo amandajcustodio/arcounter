@@ -434,6 +434,37 @@ test('banco da primeira versão é migrado sem perder valores, entregas ou datas
   fs.rmSync(pasta, { recursive: true, force: true });
 });
 
+test('arma amplificada: cada amplificação é lançada separada, e as já lançadas antes disso continuam valendo', async () => {
+  const grip = id('Vertical Grip II');
+  let ordem = await novaOrdem([{ itemId: id('Il Toro Amplificada'), quantidade: 2, upgrades: ['more-reload'], attachments: [grip] }]);
+  const linhaId = ordem.itens[0].id;
+  const lancar = async (parte, quantidade = 2) => (ordem = (await api('POST', `/ordem-itens/${linhaId}/lancamentos`, { quantidade, parte })).corpo);
+  const estado = () => {
+    const [l] = ordem.itens;
+    return [l.itemConcluidos, l.upgrades[0]?.concluidos, l.attachments[0].concluidos, l.concluidos, ordem.status];
+  };
+  const falta = (nome) => ordem.materiais.find((m) => m.nome === achar(nome).nome).restante;
+
+  await lancar('arma');
+  await lancar(grip);
+  assert.deepEqual(estado(), [2, 0, 2, 0, 'em_andamento'], 'sem a amplificação, a arma não está completa');
+  assert.equal(falta('Propellant Valve Assembly'), 4);
+  await lancar('more-reload', 1);
+  assert.deepEqual([...estado(), falta('Propellant Valve Assembly')], [2, 1, 2, 1, 'em_andamento', 2]);
+  await lancar('more-reload', 1);
+  assert.deepEqual([...estado(), falta('Propellant Valve Assembly')], [2, 2, 2, 2, 'concluida', 0]);
+  assert.match(ordem.historico.find((h) => h.tipo === 'producao').texto, /\(.*Amplificada\)\. Total lançado: 2 de 2/);
+
+  // Trocar a amplificação reabre a arma: a nova ainda não foi lançada.
+  ordem = (await api('PUT', `/ordem-itens/${linhaId}`, { upgrades: ['slug-rounds'] })).corpo;
+  assert.deepEqual(estado(), [2, 0, 2, 0, 'em_andamento']);
+
+  // Linhas de antes da separação não têm a contagem da amplificação, que seguia a arma.
+  await area.consultar(`UPDATE ordem_itens SET concluidos = 1, partes_feitas = $1 WHERE id = $2`, [JSON.stringify({ arma: 2, [grip]: 1 }), linhaId]);
+  ordem = (await api('GET', `/ordens/${ordem.id}`)).corpo;
+  assert.deepEqual(estado().slice(0, 4), [2, 2, 1, 1]);
+});
+
 test('arma e attachments são concluídos separados, e a unidade só fica pronta com todos', async () => {
   const [cano, coronha] = [id('Shotgun Choke I'), id('Padded Stock')];
   let ordem = await novaOrdem([{ itemId: id('Il Toro 1'), quantidade: 2, valorBase: 1000, attachments: [cano, coronha] }]);

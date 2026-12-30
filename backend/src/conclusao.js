@@ -1,20 +1,26 @@
 /*
- * Uma arma com attachments é marcada peça por peça: a arma (com os upgrades dela) e cada attachment.
+ * Uma arma é marcada peça por peça: a arma, cada amplificação (upgrade) e cada attachment.
  * Uma unidade só está concluída quando todas as peças dela estão. "concluidos" guarda essas unidades completas;
  * "partes_feitas" guarda quantas de cada peça já foram feitas. Uma peça sem registro vale o mesmo que "concluidos".
  */
 const ARMA = 'arma';
 
-/** Quantas de cada peça estão feitas: { arma: 2, [itemId do attachment]: 1 }. */
-function lerFeitos({ concluidos, partesFeitas, attachments }) {
-  const chaves = [ARMA, ...attachments.map((a) => String(a.itemId))];
-  return Object.fromEntries(chaves.map((c) => [c, partesFeitas[c] ?? concluidos]));
+/** Quantas de cada peça estão feitas: { arma: 2, [id do upgrade]: 2, [itemId do attachment]: 1 }. */
+function lerFeitos({ concluidos, partesFeitas, attachments, upgrades }) {
+  const arma = partesFeitas[ARMA] ?? concluidos;
+  return Object.fromEntries([
+    [ARMA, arma],
+    // Antes de serem marcados separados, os upgrades seguiam a arma.
+    ...upgrades.map((u) => [u.id, partesFeitas[u.id] ?? arma]),
+    ...attachments.map((a) => [String(a.itemId), partesFeitas[a.itemId] ?? concluidos]),
+  ]);
 }
 
-/** Depois de trocar attachments: o que continua mantém a contagem; um novo só está feito no que já foi entregue. */
-function trocarAttachments(feitos, attachments, entregue) {
+/** Depois de trocar attachments ou upgrades: o que continua mantém a contagem; um novo só está feito no que já foi entregue. */
+function trocarPecas(feitos, { attachments, upgrades }, entregue) {
   return Object.fromEntries([
     [ARMA, feitos[ARMA]],
+    ...upgrades.map((u) => [u.id, feitos[u.id] ?? entregue]),
     ...attachments.map((a) => [String(a.itemId), feitos[a.itemId] ?? entregue]),
   ]);
 }
@@ -45,4 +51,4 @@ async function datarFabricacao(consultar, linhaId, antes, depois, dia) {
   }
 }
 
-module.exports = { ARMA, lerFeitos, trocarAttachments, paraGravar, datarFabricacao };
+module.exports = { ARMA, lerFeitos, trocarPecas, paraGravar, datarFabricacao };

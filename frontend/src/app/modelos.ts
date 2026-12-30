@@ -128,7 +128,7 @@ export interface LinhaOrdem {
   foto: string | null;
   enquadramento: Enquadramento | null;
   attachments: { itemId: number; nome: string; slot: string; valor: number; concluidos: number }[];
-  upgrades: { id: string; nome: string; valor: number }[];
+  upgrades: { id: string; nome: string; valor: number; concluidos: number }[];
   observacao: string;
   /** Valor do item quando entrou na ordem, sem attachments e upgrades. */
   valorBase: number;
@@ -137,9 +137,9 @@ export interface LinhaOrdem {
   valorTotal: number;
   valorConcluido: number;
   quantidade: number;
-  /** Unidades completas: com attachments, só as que têm a arma e todos eles prontos. */
+  /** Unidades completas: em uma arma, só as que têm todas as peças prontas. */
   concluidos: number;
-  /** Só o item, sem contar os attachments. */
+  /** Só o item, sem contar as amplificações e os attachments. */
   itemConcluidos: number;
   entregue: number;
   restante: number;
@@ -155,11 +155,15 @@ export interface LinhaOrdem {
 /** Lançados que não foram entregues nem estão em uma conta. Negativo quando há mais nas contas do que deveria. */
 export const semConta = (l: LinhaOrdem) => l.itemConcluidos - l.entregue - l.contas.reduce((soma, c) => soma + c.quantidade, 0);
 
-/** A arma e cada attachment dela, com quantas unidades de cada um já estão prontas. */
+/** A arma, cada amplificação e cada attachment dela, nesta ordem, com quantas unidades de cada um já foram lançadas. */
 export const pecasDaLinha = (l: LinhaOrdem) => [
-  { parte: 'arma' as string | number, nome: l.nome, slot: '', feitos: l.itemConcluidos },
-  ...l.attachments.map((a) => ({ parte: a.itemId, nome: a.nome, slot: a.slot, feitos: a.concluidos })),
+  { parte: 'arma' as string | number, nome: l.nome, rotulo: l.nivel === AMPLIFICADA ? 'Arma amplificada' : 'Arma', feitos: l.itemConcluidos },
+  ...l.upgrades.map((u) => ({ parte: u.id, nome: u.nome, rotulo: 'Amplificação', feitos: u.concluidos })),
+  ...l.attachments.map((a) => ({ parte: a.itemId, nome: a.nome, rotulo: `Attachment · ${ROTULO_SLOT[a.slot]}`, feitos: a.concluidos })),
 ];
+
+/** A linha é uma arma lançada peça por peça? */
+export const temPecas = (l: LinhaOrdem) => l.attachments.length + l.upgrades.length > 0;
 
 export type Status = 'pendente' | 'em_andamento' | 'pausada' | 'concluida' | 'cancelada';
 export const STATUS: Status[] = ['pendente', 'em_andamento', 'pausada', 'concluida', 'cancelada'];

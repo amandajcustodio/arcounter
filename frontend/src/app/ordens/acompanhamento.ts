@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { Janela } from '../comum/janela';
 import { FotoItem } from '../itens/foto-item';
-import { LinhaOrdem, Ordem } from '../modelos';
+import { LinhaOrdem, Ordem, temPecas } from '../modelos';
 import { Lancados } from './lancados';
 import { Lancar } from './lancar';
 import { MateriaisOrdem } from './materiais-ordem';
@@ -32,11 +32,11 @@ import { ProgressoOrdem } from './progresso-ordem';
                   <h3>{{ l.nome }}</h3>
                   @if (extras(l); as e) { <p class="tipo">{{ e }}</p> }
                 </div>
-                @if (!l.attachments.length) {
+                @if (!temPecas(l)) {
                   <app-lancados [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [podeLancar]="l.entregue < l.quantidade" (lancar)="lancando.set({ linhaId: l.id })" />
                 }
               </div>
-              @if (l.attachments.length) {
+              @if (temPecas(l)) {
                 <app-pecas [linha]="l" (lancar)="lancando.set({ linhaId: l.id, parte: $event })" />
               }
               @if (l.concluidos < l.quantidade) {
@@ -74,7 +74,9 @@ export class Acompanhamento {
   protected readonly linhaLancando = computed(() => this.ordem().itens.find((l) => l.id === this.lancando()?.linhaId));
   protected readonly aba = signal<'itens' | 'materiais'>('itens');
 
+  protected readonly temPecas = temPecas;
+
   protected extras(l: LinhaOrdem) {
-    return [...l.attachments, ...l.upgrades].map((x) => x.nome).join(', ');
+    return [...l.upgrades, ...l.attachments].map((x) => x.nome).join(', ');
   }
 }

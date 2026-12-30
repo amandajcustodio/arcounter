@@ -13,11 +13,16 @@ const registrar = (consultar, ordemId, tipo, texto, { linhaId = null, parte = nu
     ordemId, tipo, texto, linhaId, parte, de, new Date().toISOString(),
   ]);
 
-/** "parte" é "arma" (o próprio item) ou o id de um attachment. */
+/** O nome da arma ou, para uma peça dela, o da peça com o da arma. */
+function nomeDaPeca(linha, parte) {
+  const peca = linha.attachments.find((a) => String(a.itemId) === parte) ?? linha.upgrades.find((u) => u.id === parte);
+  return peca ? `${peca.nome} (${linha.nome})` : linha.nome;
+}
+
+/** "parte" é "arma" (o próprio item) ou o id de um attachment ou upgrade. */
 async function registrarFabricacao(consultar, linha, parte, antes, depois) {
   if (antes === depois) return;
-  const attachment = linha.attachments.find((a) => String(a.itemId) === parte);
-  const nome = attachment ? `${attachment.nome} (${linha.nome})` : linha.nome;
+  const nome = nomeDaPeca(linha, parte);
   const texto = (de) => `Fabricados de ${nome}: ${de} → ${depois}, de ${linha.quantidade}`;
   // Outra ação no mesmo item encerra a sequência de cliques; a marcação de outra peça, não.
   const [ultimo] = await consultar(
@@ -52,4 +57,4 @@ function descreverEdicao(antes, depois) {
 const listarHistorico = (consultar, ordemId) =>
   consultar('SELECT id, tipo, texto, em FROM historico WHERE ordem_id = $1 ORDER BY em DESC, id DESC', [ordemId]);
 
-module.exports = { ROTULO_STATUS, registrar, registrarFabricacao, descreverEdicao, listarHistorico };
+module.exports = { ROTULO_STATUS, nomeDaPeca, registrar, registrarFabricacao, descreverEdicao, listarHistorico };
