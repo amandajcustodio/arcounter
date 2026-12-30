@@ -1,19 +1,20 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, input, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { Janela } from '../comum/janela';
 import { FotoItem } from '../itens/foto-item';
 import { LinhaOrdem, Ordem } from '../modelos';
-import { Concluir } from './concluir';
+import { Lancados } from './lancados';
+import { Lancar } from './lancar';
 import { MateriaisOrdem } from './materiais-ordem';
-import { Marcacao, Pecas } from './pecas';
+import { Pecas } from './pecas';
 import { ProgressoOrdem } from './progresso-ordem';
 
-/** Modal de fabricação: o que fazer, com quais materiais, e quanto ainda falta juntar. */
+/** Lançar os itens de uma ordem sem sair da lista: o que fazer, com quais materiais, e quanto ainda falta juntar. */
 @Component({
   selector: 'app-acompanhamento',
-  imports: [Janela, ProgressoOrdem, Concluir, Pecas, FotoItem, DecimalPipe, MateriaisOrdem],
+  imports: [Janela, ProgressoOrdem, Lancados, Lancar, Pecas, FotoItem, DecimalPipe, MateriaisOrdem],
   template: `
-    <app-janela [titulo]="'Fabricar ordem ' + ordem().id" [larga]="true" (fechou)="fechou.emit()">
+    <app-janela [titulo]="'Lançar itens da ordem ' + ordem().id" [larga]="true" (fechou)="fechou.emit()">
       <app-progresso-ordem [ordem]="ordem()" />
 
       <div class="abas" role="group" aria-label="Visão">
@@ -32,12 +33,11 @@ import { ProgressoOrdem } from './progresso-ordem';
                   @if (extras(l); as e) { <p class="tipo">{{ e }}</p> }
                 </div>
                 @if (!l.attachments.length) {
-                  <app-concluir [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [entregue]="l.entregue" [ocupado]="ocupado()"
-                    (mudou)="concluir.emit({ linha: l, concluidos: $event })" />
+                  <app-lancados [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [podeLancar]="l.entregue < l.quantidade" (lancar)="lancando.set({ linhaId: l.id })" />
                 }
               </div>
               @if (l.attachments.length) {
-                <app-pecas [linha]="l" [ocupado]="ocupado()" (marcou)="concluir.emit({ linha: l, concluidos: $event.concluidos, parte: $event.parte })" />
+                <app-pecas [linha]="l" (lancar)="lancando.set({ linhaId: l.id, parte: $event })" />
               }
               @if (l.concluidos < l.quantidade) {
                 <p class="tipo legenda">Materiais que ainda faltam para {{ l.quantidade - l.concluidos === 1 ? 'esta unidade' : 'estas ' + (l.quantidade - l.concluidos) + ' unidades' }}</p>
@@ -61,13 +61,17 @@ import { ProgressoOrdem } from './progresso-ordem';
         <app-materiais-ordem [ordem]="ordem()" />
       }
     </app-janela>
+    @if (linhaLancando(); as l) {
+      <app-lancar [linha]="l" [parte]="lancando()?.parte" (salvou)="lancando.set(null); mudou.emit($event)" (fechou)="lancando.set(null)" />
+    }
   `,
 })
 export class Acompanhamento {
   readonly ordem = input.required<Ordem>();
-  readonly ocupado = input(false);
   readonly fechou = output<void>();
-  readonly concluir = output<Marcacao & { linha: LinhaOrdem }>();
+  readonly mudou = output<Ordem>();
+  protected readonly lancando = signal<{ linhaId: number; parte?: string | number } | null>(null);
+  protected readonly linhaLancando = computed(() => this.ordem().itens.find((l) => l.id === this.lancando()?.linhaId));
   protected readonly aba = signal<'itens' | 'materiais'>('itens');
 
   protected extras(l: LinhaOrdem) {

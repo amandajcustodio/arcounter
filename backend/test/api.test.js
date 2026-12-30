@@ -336,6 +336,75 @@ test('contas: CRUD e em quais cada item da ordem está guardado', async () => {
   assert.equal((await api('GET', '/contas')).corpo.length, 1);
 });
 
+test('lançar em uma conta e entregar dela: o total lançado não diminui com as entregas', async () => {
+  const conta = async (nome) => (await api('POST', '/contas', { nome, plataforma: 'PC' })).corpo.id;
+  const [leo, lele] = [await conta('Leo'), await conta('Lele')];
+  const { ordem, linha } = await criarOrdem(10);
+  const lancar = (quantidade, contaId, extra) => api('POST', `/ordem-itens/${linha.id}/lancamentos`, { quantidade, contaId, ...extra });
+  const entregar = (quantidade, contaId) => api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade, contaId });
+  /** [lançados, entregues, em Leo, em Lele] */
+  const estado = async () => {
+    const [l] = (await api('GET', `/ordens/${ordem.id}`)).corpo.itens;
+    const em = (id) => l.contas.find((c) => c.id === id)?.quantidade ?? 0;
+    return [l.concluidos, l.entregue, em(leo), em(lele)];
+  };
+
+  assert.equal((await lancar(4, leo)).status, 201);
+  assert.equal((await lancar(2, leo)).status, 201);
+  assert.equal((await lancar(1, lele)).status, 201);
+  assert.deepEqual(await estado(), [7, 0, 6, 1]);
+  for (const ruim of [[4, leo], [0, leo], [1, 999999]]) assert.equal((await lancar(...ruim)).status, 400);
+
+  const { corpo } = await entregar(5, leo);
+  assert.equal(corpo.itens[0].entregas[0].conta, 'Leo');
+  assert.deepEqual(await estado(), [7, 5, 1, 1]);
+  // Não sai de uma conta mais do que ela tem, nem se guarda de novo o que já foi entregue.
+  assert.equal((await entregar(2, leo)).status, 400);
+  assert.equal((await entregar(4)).status, 400);
+  assert.equal((await api('PUT', `/ordem-itens/${linha.id}/contas`, { contas: [{ contaId: leo, quantidade: 3 }] })).status, 400);
+  assert.deepEqual(await estado(), [7, 5, 1, 1]);
+
+  // Corrigir ou excluir a entrega devolve para a conta de onde ela saiu.
+  const entrega = corpo.itens[0].entregas[0];
+  const corrigir = (quantidade) => api('PUT', `/entregas/${entrega.id}`, { quantidade, data: entrega.data });
+  await corrigir(3);
+  assert.deepEqual(await estado(), [7, 3, 3, 1]);
+  assert.equal((await corrigir(7)).status, 400);
+  await api('DELETE', `/entregas/${entrega.id}`);
+  assert.deepEqual(await estado(), [7, 0, 6, 1]);
+
+  // Desfazer um lançamento errado sai do total e da conta.
+  assert.equal((await lancar(2, lele, { tirar: true })).status, 400);
+  assert.equal((await lancar(1, undefined, { tirar: true })).status, 400);
+  assert.equal((await lancar(1, lele, { tirar: true })).status, 201);
+  assert.deepEqual(await estado(), [6, 0, 6, 0]);
+
+  // Sem conta: o que ainda não foi lançado é lançado junto, sem mexer no que está nas contas.
+  assert.equal((await entregar(2)).status, 201);
+  assert.deepEqual(await estado(), [8, 2, 6, 0]);
+  await lancar(2, lele);
+  await entregar(6, leo);
+  assert.equal((await entregar(2, lele)).corpo.status, 'concluida');
+  assert.deepEqual(await estado(), [10, 10, 0, 0]);
+  const { historico } = (await api('GET', `/ordens/${ordem.id}`)).corpo;
+  const nome = linha.nome;
+  for (const texto of [
+    `Lançou 2x ${nome}, na conta Leo. Total lançado: 6 de 10`, `Entregou 5x ${nome}, da conta Leo`,
+    `Tirou dos lançados 1x ${nome}, da conta Lele. Total lançado: 6 de 10`,
+  ]) assert.ok(historico.some((h) => h.texto === texto), texto);
+
+  // Excluída a conta, a entrega continua, só sem dizer de onde saiu.
+  await api('DELETE', `/contas/${leo}`);
+  assert.equal((await api('GET', `/ordens/${ordem.id}`)).corpo.itens[0].entregue, 10);
+});
+
+test('lançamentos simultâneos não passam da quantidade pedida', async () => {
+  const { ordem, linha } = await criarOrdem(5);
+  const respostas = await Promise.all(Array.from({ length: 8 }, () => api('POST', `/ordem-itens/${linha.id}/lancamentos`, { quantidade: 1 })));
+  assert.equal(respostas.filter((r) => r.status === 201).length, 5);
+  assert.equal((await api('GET', `/ordens/${ordem.id}`)).corpo.itens[0].concluidos, 5);
+});
+
 test('contas a mais do que o fabricado, de antes do limite: dá para fabricar mais e para corrigir', async () => {
   const { corpo: conta } = await api('POST', '/contas', { nome: 'Leo', plataforma: 'PC' });
   const { linha } = await criarOrdem(60);
@@ -353,12 +422,12 @@ test('histórico da ordem: registra o que acontece com os itens, do mais novo pa
   const { nome } = linha;
   const textos = async () => (await api('GET', `/ordens/${ordem.id}`)).corpo.historico.map((h) => h.texto);
   const fabricar = (concluidos) => api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos });
-  assert.deepEqual(await textos(), [`Lançou 10x ${nome}`]);
+  assert.deepEqual(await textos(), [`Adicionou 10x ${nome} à ordem`]);
 
   // Cliques seguidos viram uma linha só, e desfazer não deixa rastro.
   for (const n of [1, 2, 3]) await fabricar(n);
   const fabricou = `Fabricados de ${nome}: 0 → 3, de 10`;
-  assert.deepEqual((await textos()).toSorted(), [fabricou, `Lançou 10x ${nome}`, 'Status: Pendente → Em andamento'].toSorted());
+  assert.deepEqual((await textos()).toSorted(), [fabricou, `Adicionou 10x ${nome} à ordem`, 'Status: Pendente → Em andamento'].toSorted());
   await fabricar(0);
   assert.ok(!(await textos()).some((t) => t.startsWith('Fabricados')));
   await fabricar(3);
@@ -378,7 +447,7 @@ test('histórico da ordem: registra o que acontece com os itens, do mais novo pa
   await api('DELETE', `/ordem-itens/${linha.id}`);
   assert.deepEqual((await textos()).filter((t) => !t.startsWith('Status')), [
     `Removeu 8x ${nome} da ordem`,
-    `Lançou 4x ${nome}`,
+    `Adicionou 4x ${nome} à ordem`,
     `Excluiu uma entrega de 1x ${nome}`,
     `Corrigiu uma entrega de ${nome}: 2x → 1x`,
     `Entregou 2x ${nome}`,
@@ -386,7 +455,7 @@ test('histórico da ordem: registra o que acontece com os itens, do mais novo pa
     `Tirou ${nome} das contas`,
     `Guardou ${nome} em: 3x Leo`,
     fabricou,
-    `Lançou 10x ${nome}`,
+    `Adicionou 10x ${nome} à ordem`,
   ]);
   assert.equal((await api('DELETE', `/ordens/${ordem.id}`)).status, 204);
 });

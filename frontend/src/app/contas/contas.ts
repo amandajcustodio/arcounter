@@ -33,7 +33,7 @@ import { FormConta } from './form-conta';
       } @else {
         <div class="vazio comeco">
           <h2>Cadastre as contas que você usa para farmar</h2>
-          <p class="apagado">Depois, em cada item da ordem, dá para dizer em que conta ele está guardado e quantos há em cada uma.</p>
+          <p class="apagado">Ao lançar um item da ordem, você escolhe em qual conta ele fica; ao entregar, de qual ele sai.</p>
           <button type="button" class="botao primario" (click)="editando.set('nova')"><app-icone nome="adicionar" />Nova conta</button>
         </div>
       }

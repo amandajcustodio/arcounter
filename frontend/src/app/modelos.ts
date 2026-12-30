@@ -112,6 +112,8 @@ export interface Entrega {
   quantidade: number;
   /** Data e hora em ISO (UTC). */
   data: string;
+  /** Nome da conta de onde saiu; null se não saiu de nenhuma, ou se a conta foi excluída. */
+  conta: string | null;
 }
 
 /** Um item dentro de uma ordem de serviço. */
@@ -143,12 +145,15 @@ export interface LinhaOrdem {
   restante: number;
   lancadoEm: string;
   entregas: Entrega[];
-  /** Contas do jogo em que o item está guardado. */
+  /** O que está em cada conta do jogo agora, já sem o que foi entregue. */
   contas: { id: number; nome: string; plataforma: string; quantidade: number }[];
   /** Só vêm quando a ordem é aberta, não na lista. */
   partes?: Parte[];
   materiais?: MaterialDaOrdem[];
 }
+
+/** Lançados que não foram entregues nem estão em uma conta. Negativo quando há mais nas contas do que deveria. */
+export const semConta = (l: LinhaOrdem) => l.itemConcluidos - l.entregue - l.contas.reduce((soma, c) => soma + c.quantidade, 0);
 
 /** A arma e cada attachment dela, com quantas unidades de cada um já estão prontas. */
 export const pecasDaLinha = (l: LinhaOrdem) => [
@@ -248,7 +253,7 @@ export interface Ordem {
 
 export interface Acontecimento {
   id: number;
-  tipo: 'lancamento' | 'edicao' | 'remocao' | 'fabricacao' | 'contas' | 'entrega' | 'status';
+  tipo: 'lancamento' | 'edicao' | 'remocao' | 'fabricacao' | 'producao' | 'contas' | 'entrega' | 'status';
   texto: string;
   /** Data e hora em ISO (UTC), ou só AAAA-MM-DD nos lançamentos anteriores ao histórico. */
   em: string;

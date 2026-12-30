@@ -76,14 +76,14 @@ export class Api {
     this.post<Ordem>(`/ordens/${ordemId}/itens`, linha);
   editarLinha = (id: number, dados: Partial<NovaLinha> & { atualizarValores?: true }) =>
     this.put<Ordem>(`/ordem-itens/${id}`, dados);
-  /** Com "parte", marca só a arma ou só um attachment. */
-  concluir = (id: number, concluidos: number, parte?: string | number) =>
-    this.put<Ordem>(`/ordem-itens/${id}/concluidos`, { concluidos, parte });
+  /** Com "parte", só a arma ou só um attachment. Com "tirar", desfaz um lançamento errado. */
+  lancar = (id: number, dados: { quantidade: number; contaId: number | null; parte?: string | number; tirar: boolean }) =>
+    this.post<Ordem>(`/ordem-itens/${id}/lancamentos`, dados);
   guardarLinha = (id: number, contas: { contaId: number; quantidade: number }[]) => this.put<Ordem>(`/ordem-itens/${id}/contas`, { contas });
   excluirLinha = (id: number) => this.delete<Ordem>(`/ordem-itens/${id}`);
 
-  entregar = (linhaId: number, quantidade: number) =>
-    this.post<Ordem>(`/ordem-itens/${linhaId}/entregas`, { quantidade });
+  entregar = (linhaId: number, quantidade: number, contaId: number | null) =>
+    this.post<Ordem>(`/ordem-itens/${linhaId}/entregas`, { quantidade, contaId });
   editarEntrega = (id: number, quantidade: number, data: string) =>
     this.put<Ordem>(`/entregas/${id}`, { quantidade, data });
   excluirEntrega = (id: number) => this.delete<Ordem>(`/entregas/${id}`);

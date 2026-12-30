@@ -244,6 +244,13 @@ const MIGRACOES = {
     CREATE INDEX idx_fabricacoes_ordem_item ON fabricacoes (ordem_item_id);
     INSERT INTO fabricacoes (ordem_item_id, quantidade) SELECT id, concluidos FROM ordem_itens WHERE concluidos > 0 ORDER BY id;
   `,
+  // De que conta saiu cada entrega; vazio nas anteriores e no que não estava em conta nenhuma.
+  // "Lançou" passou a ser o que foi fabricado, então a entrada do item na ordem ganha outro nome no histórico.
+  '13-entregas-por-conta': `
+    ALTER TABLE entregas ADD COLUMN conta_id INTEGER REFERENCES contas(id) ON DELETE SET NULL;
+    CREATE INDEX idx_entregas_conta ON entregas (conta_id);
+    UPDATE historico SET texto = 'Adicionou' || substr(texto, 7) || ' à ordem' WHERE tipo = 'lancamento' AND texto LIKE 'Lançou %';
+  `,
 };
 
 /** Todas as tabelas de uma área. */

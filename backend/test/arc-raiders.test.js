@@ -482,6 +482,19 @@ test('arma e attachments são concluídos separados, e a unidade só fica pronta
   assert.deepEqual(ordem.itens[0].attachments.map((x) => x.concluidos).sort(), [1, 2]);
   assert.deepEqual([ordem.itens[0].concluidos, ordem.status], [1, 'em_andamento']);
 
+  // Lançar: a peça que falta, sem conta; a arma, em uma conta; ou tudo junto.
+  const conta = (await api('POST', '/contas', { nome: 'Leo', plataforma: 'PC' })).corpo.id;
+  const lancar = (corpo) => api('POST', `/ordem-itens/${linhaId}/lancamentos`, corpo);
+  await recusa(lancar({ quantidade: 1 }), /falta lançar 0/);
+  await recusa(lancar({ quantidade: 1, parte: b, contaId: conta }), /Só a arma/);
+  ordem = (await lancar({ quantidade: 1, parte: b })).corpo;
+  assert.deepEqual([ordem.itens[0].concluidos, ordem.status], [2, 'concluida']);
+  ordem = (await lancar({ quantidade: 1, tirar: true })).corpo;
+  assert.deepEqual(estado(), [1, 1, 1, 1, 'em_andamento']);
+  await recusa(lancar({ quantidade: 1, tirar: true }), /no máximo 0/);
+  ordem = (await lancar({ quantidade: 1, contaId: conta })).corpo;
+  assert.deepEqual([...estado(), ordem.itens[0].contas[0].quantidade], [2, 2, 2, 2, 'concluida', 1]);
+
   // Sem "parte", marca a arma inteira.
   await marcar(2);
   assert.deepEqual(estado(), [2, 2, 2, 2, 'concluida']);

@@ -18,7 +18,7 @@ import { LinhaOrdem, Ordem, ROTULO_STATUS, pecasDaLinha, resumir } from '../mode
     </header>
     @if (ordem().observacoes) { <p class="observacoes"><strong>Observações:</strong> {{ ordem().observacoes }}</p> }
     <table>
-      <thead><tr><th>Item</th><th>Qtd.</th><th>Fabricados</th><th>Entregues</th><th>Unitário</th><th>Total</th></tr></thead>
+      <thead><tr><th>Item</th><th>Qtd.</th><th>Lançados</th><th>Entregues</th><th>Unitário</th><th>Total</th></tr></thead>
       @for (l of ordem().itens; track l.id) {
         <tbody>
           <tr>

@@ -45,7 +45,7 @@
 
     @if (podeConcluir()) {
       <p class="lembrete">
-        Todos os itens foram fabricados.
+        Todos os itens foram lançados.
         <button type="button" class="botao" [disabled]="ocupado()" (click)="mudarStatus(o, 'concluida')">Marcar ordem como Concluída</button>
       </p>
     }
@@ -78,14 +78,8 @@
               @if (l.observacao) { <p class="tipo">“{{ l.observacao }}”</p> }
             </div>
             <div class="coluna">
-              @if (l.attachments.length) {
-                <p class="tipo">Armas completas</p>
-                <p><strong>{{ l.concluidos | number }} de {{ l.quantidade | number }}</strong></p>
-              } @else {
-                <p class="tipo">Fabricados</p>
-                <app-concluir [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [entregue]="l.entregue" [ocupado]="ocupado()"
-                  (mudou)="concluir(l, { concluidos: $event })" />
-              }
+              <p class="tipo">{{ l.attachments.length ? 'Armas completas lançadas' : 'Total lançado' }}</p>
+              <app-lancados [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [podeLancar]="podeLancar(l)" (lancar)="lancando.set({ linhaId: l.id })" />
             </div>
             <div class="coluna">
               <p class="tipo">Entregues: {{ l.entregue | number }} de {{ l.quantidade | number }}</p>
@@ -106,14 +100,14 @@
               <button type="button" class="botao so-icone apagar" title="Remover da ordem" [attr.aria-label]="'Remover ' + l.nome + ' da ordem'" (click)="removerLinha(l)"><app-icone nome="excluir" /></button>
             </div>
           </div>
-          @if (l.attachments.length) { <app-pecas [linha]="l" [ocupado]="ocupado()" (marcou)="concluir(l, $event)" /> }
-          @if (l.itemConcluidos || l.contas.length) {
+          @if (l.attachments.length) { <app-pecas [linha]="l" (lancar)="lancando.set({ linhaId: l.id, parte: $event })" /> }
+          @if (l.contas.length || semConta(l) > 0) {
             <div class="guardado">
               @if (l.contas.length) {
                 <span class="tipo">Guardado em</span>
                 @for (c of l.contas; track c.id) { <span class="etiqueta" [title]="c.plataforma"><strong>{{ c.quantidade | number }}x</strong> {{ c.nome }}</span> }
-                @if (l.itemConcluidos > guardado(l)) { <span class="tipo">{{ l.itemConcluidos - guardado(l) | number }} sem conta</span> }
-                @if (l.itemConcluidos < guardado(l)) { <span class="excesso">{{ guardado(l) - l.itemConcluidos | number }} a mais do que o fabricado</span> }
+                @if (semConta(l) > 0) { <span class="tipo">{{ semConta(l) | number }} sem conta</span> }
+                @if (semConta(l) < 0) { <span class="excesso">{{ -semConta(l) | number }} a mais do que o lançado menos o entregue</span> }
               }
               <button type="button" class="link" [attr.aria-label]="(l.contas.length ? 'Mudar contas de ' : 'Informar em que conta está ') + l.nome" (click)="guardando.set(l.id)">{{ l.contas.length ? 'Mudar contas' : 'Informar em que conta está' }}</button>
             </div>
@@ -220,6 +214,10 @@
         <div class="rodape-janela"><button type="submit" class="botao primario" [disabled]="ocupado()">Salvar datas</button></div>
       </form>
     </app-janela>
+  }
+
+  @if (linhaLancando(); as l) {
+    <app-lancar [linha]="l" [parte]="lancando()?.parte" (salvou)="ordem.set($event); lancando.set(null)" (fechou)="lancando.set(null)" />
   }
 
   @if (linhaGuardando(); as l) {

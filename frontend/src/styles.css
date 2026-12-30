@@ -124,7 +124,7 @@ input, textarea {
 input:hover, textarea:hover { border-color: var(--borda-forte); }
 textarea { padding-block: 0.6rem; resize: vertical; }
 input::placeholder { color: var(--apagado); opacity: 1; }
-input[type='checkbox'] { flex: none; width: 1.35rem; height: 1.35rem; min-height: 0; margin: 0; accent-color: var(--amarelo); cursor: inherit; }
+input:is([type='checkbox'], [type='radio']) { flex: none; width: 1.35rem; height: 1.35rem; min-height: 0; margin: 0; accent-color: var(--amarelo); cursor: inherit; }
 input[type='file'] { min-height: 0; padding: 0; background: none; border: 0; }
 input[type='file']::file-selector-button { margin-right: 0.75rem; padding: 0.45rem 0.8rem; font: inherit; color: var(--texto); background: transparent; border: 1px solid var(--borda); border-radius: var(--raio); cursor: pointer; }
 .busca { min-height: 3rem; padding: 0 1rem; font-size: 1.05rem; }
@@ -202,6 +202,7 @@ progress::-moz-progress-bar { background: var(--cor); }
 dialog h3 { margin: 1.25rem 0 0.35rem; }
 
 /* Lista de ordens */
+.resultado { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
 .lista-ordens { display: grid; gap: 0.75rem; }
 .ordem { position: relative; display: grid; grid-template-columns: 9rem minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(9rem, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
 .ordem:hover { background: var(--painel-alto); }
@@ -306,7 +307,7 @@ dialog .vitrine button { background: var(--painel-alto); }
 .guardado .etiqueta { margin: 0; }
 .guardado .excesso { color: var(--vermelho); }
 
-/* Fabricação e entregas */
+/* Lançamentos e entregas */
 .fabricar { padding: 1rem 0; border-top: 1px solid var(--borda); }
 .fabricar:first-child { border: 0; padding-top: 0; }
 .principal { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem 1rem; }
@@ -316,7 +317,8 @@ dialog .vitrine button { background: var(--painel-alto); }
 .subitens li { display: flex; align-items: center; gap: 0.5rem; }
 .subitens app-foto-item { flex: none; width: 2rem; }
 .subitens small { display: block; font-size: 0.95rem; color: var(--apagado); }
-.nova-entrega { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin: 1rem 0 0.75rem; }
+.nova-entrega { margin: 1rem 0 0.75rem; }
+.nova-entrega > .botao { justify-self: start; }
 .tudo-entregue { margin-top: 0.75rem; font-weight: 600; color: var(--verde); }
 .historico li, .historico form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; }
 .historico li { padding: 0.35rem 0; }
@@ -439,7 +441,7 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .linha > .coluna, .linha > .coluna + .coluna { grid-row: auto; grid-column: 1 / -1; }
   .linha > .coluna .botao { width: 100%; }
   .principal { grid-template-columns: 3.5rem minmax(0, 1fr); }
-  .principal app-concluir { grid-column: 1 / -1; }
+  .principal app-lancados { grid-column: 1 / -1; }
   .escolhido { grid-template-columns: 5.5rem minmax(0, 1fr); align-items: start; }
   .armas-upgrades li { grid-template-columns: 1fr; }
   .corpo { padding-inline: 1rem; }

@@ -92,26 +92,30 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
 - Um item que está em alguma ordem não pode ser excluído do cadastro.
 - Uma ordem pode ter um cliente. Excluir o cliente não apaga as ordens dele; elas ficam sem cliente.
 - O total comprado por um cliente soma as ordens dele, menos as canceladas. O sistema não registra pagamentos.
-- Cada item da ordem pode estar guardado em uma ou mais contas do jogo; a soma não passa do que já foi fabricado
-  (em uma arma, conta a arma, mesmo que faltem attachments).
+- O que foi fabricado é lançado em uma conta do jogo (ou sem conta, para informar depois). Um lançamento errado é desfeito na
+  mesma janela, em "Tirar (corrigir)".
+- A entrega diz de qual conta o item saiu e diminui o que há nela, mas não o total lançado, que é o que conclui a ordem.
+  Corrigir ou excluir a entrega devolve para a mesma conta. Entregar sem conta o que não foi lançado também lança.
+- A soma das contas não passa do que foi lançado e ainda não foi entregue (em uma arma, conta a arma, mesmo que faltem attachments).
   Excluir uma conta não mexe nas ordens, só tira o que estava guardado nela.
-- O histórico, no fim da página da ordem, registra o que acontece com os itens (lançar, editar, remover, fabricar, guardar e
-  entregar) e as mudanças de status. Cliques seguidos em − e + nos fabricados viram uma linha só. Do que aconteceu antes de
-  o histórico existir, aparecem só os lançamentos e as entregas.
+- O histórico, no fim da página da ordem, registra o que acontece com os itens (adicionar, editar, remover, lançar, guardar e
+  entregar) e as mudanças de status. Do que aconteceu antes de
+  o histórico existir, aparecem só a entrada dos itens e as entregas.
+- Os filtros da lista de ordens valem até fechar a aba do navegador.
 - Um item oculto sai do catálogo e da escolha de itens, mas continua nas ordens e receitas em que já está.
   Uma arma é ocultada com todos os níveis.
 - Os valores ficam gravados na ordem quando o item é adicionado. Mudar o cadastro não altera ordens existentes;
   ao editar o item na ordem, dá para trazer os preços atuais do catálogo.
 - O valor de uma arma é o dela mais o dos attachments e upgrades escolhidos.
 - Os materiais de uma arma incluem os dos níveis anteriores. Itens feitos em lote, como munição, contam lotes inteiros.
-- Em uma arma com attachments, a arma e cada attachment são marcados separados. A arma só conta como concluída, inclusive
+- Em uma arma com attachments, a arma e cada attachment podem ser lançados separados. A arma só conta como concluída, inclusive
   no valor atingido, quando todos estão prontos. Os upgrades seguem a arma.
 - O que foi entregue conta como concluído. O contrário não: dá para concluir antes de entregar.
 - O status avança sozinho com a fabricação, menos quando a ordem está Pausada, Cancelada ou foi concluída à mão.
 - Ordens Concluídas e Canceladas guardam os nomes e as receitas de quando foram encerradas.
 - O dashboard é montado pelo usuário, em "Personalizar": linhas de 1 a 6 colunas, com blocos que mostram um dado como número,
   gráfico ou tabela. O mesmo dado pode se repetir. O arranjo fica gravado por usuário e vale em qualquer aparelho.
-- No dashboard, itens lançados são os adicionados às ordens no período, inclusive nas canceladas.
+- No dashboard, fabricados são os lançados nas contas, e itens lançados são os adicionados às ordens no período, inclusive nas canceladas.
   Os pendentes, concluídos e o valor atingido não contam ordens canceladas.
 - Os fabricados e os entregues do período contam pelo dia em que foram marcados ou entregues, também nas canceladas, com o valor
   que o item tem na ordem. Uma arma conta como fabricada no dia em que fica completa. Desmarcar tira dos registros mais novos.

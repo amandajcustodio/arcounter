@@ -16,22 +16,23 @@ import { FotoItem } from '../itens/foto-item';
 import { Partes } from '../itens/partes';
 import { Entrada } from '../itens/vitrine';
 import {
-  Entrega, Item, LinhaOrdem, NovaLinha, Ordem, ROTULO_SLOT, ROTULO_STATUS, STATUS, Status, prazo, resumir,
+  Entrega, Item, LinhaOrdem, NovaLinha, Ordem, ROTULO_SLOT, ROTULO_STATUS, STATUS, Status, prazo, resumir, semConta,
 } from '../modelos';
-import { Concluir } from './concluir';
 import { Entregas } from './entregas';
 import { EscolherItem } from './escolher-item';
 import { FolhaOrdem } from './folha-ordem';
 import { FormLinha } from './form-linha';
 import { HistoricoOrdem } from './historico-ordem';
+import { Lancados } from './lancados';
+import { Lancar } from './lancar';
 import { MateriaisOrdem } from './materiais-ordem';
-import { Marcacao, Pecas } from './pecas';
+import { Pecas } from './pecas';
 import { ProgressoOrdem } from './progresso-ordem';
 
 @Component({
   selector: 'app-ordem',
   imports: [
-    RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Concluir, Pecas, FolhaOrdem,
+    RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Lancados, Lancar, Pecas, FolhaOrdem,
     Icone, Menu, CampoCliente, Guardar, Entregas, EscolherItem, MateriaisOrdem, HistoricoOrdem,
   ],
   templateUrl: './ordem.html',
@@ -48,6 +49,7 @@ export class OrdemPagina implements OnInit {
 
   protected readonly rotulosSlot = ROTULO_SLOT;
   protected readonly prazo = prazo;
+  protected readonly semConta = semConta;
   protected readonly opcoesStatus: Opcao<Status>[] = STATUS.map((s) => ({ valor: s, rotulo: ROTULO_STATUS[s] }));
 
   protected readonly ordem = signal<Ordem | null>(null);
@@ -59,6 +61,7 @@ export class OrdemPagina implements OnInit {
   protected readonly escolhendo = signal(false);
   protected readonly configurando = signal<Entrada | null>(null);
   protected readonly entregando = signal<number | null>(null);
+  protected readonly lancando = signal<{ linhaId: number; parte?: string | number } | null>(null);
   protected readonly guardando = signal<number | null>(null);
   protected readonly linhaEmEdicao = signal<LinhaOrdem | null>(null);
   protected readonly imprimindo = signal(false);
@@ -92,6 +95,7 @@ export class OrdemPagina implements OnInit {
     );
   });
   protected readonly linhaEntregando = computed(() => this.ordem()?.itens.find((l) => l.id === this.entregando()));
+  protected readonly linhaLancando = computed(() => this.ordem()?.itens.find((l) => l.id === this.lancando()?.linhaId));
   protected readonly linhaGuardando = computed(() => this.ordem()?.itens.find((l) => l.id === this.guardando()));
   protected readonly naOrdem = computed(() => {
     const mapa = new Map<number, number>();
@@ -173,13 +177,10 @@ export class OrdemPagina implements OnInit {
     }
   }
 
-  protected async concluir(linha: LinhaOrdem, { concluidos, parte }: Marcacao) {
-    // A própria tela já mostra a mudança, então não há aviso.
-    await this.aplicar(this.api.concluir(linha.id, concluidos, parte));
-  }
-
-  protected guardado(linha: LinhaOrdem) {
-    return linha.contas.reduce((soma, c) => soma + c.quantidade, 0);
+  /** Em uma arma com attachments, o botão da linha lança tudo junto; se sobraram só peças soltas, cada uma tem o seu. */
+  protected podeLancar(l: LinhaOrdem) {
+    if (!l.attachments.length) return l.entregue < l.quantidade;
+    return Math.max(l.itemConcluidos, ...l.attachments.map((a) => a.concluidos)) < l.quantidade;
   }
 
   protected async guardar(linha: LinhaOrdem, contas: { contaId: number; quantidade: number }[]) {
@@ -195,9 +196,9 @@ export class OrdemPagina implements OnInit {
     }
   }
 
-  protected async entregar(linha: LinhaOrdem, quantidade: number) {
+  protected async entregar(linha: LinhaOrdem, { quantidade, contaId }: { quantidade: number; contaId: number | null }) {
     if (this.ocupado()) return;
-    await this.aplicar(this.api.entregar(linha.id, quantidade), `Entrega registrada: ${quantidade}x ${linha.nome}.`);
+    await this.aplicar(this.api.entregar(linha.id, quantidade, contaId), `Entrega registrada: ${quantidade}x ${linha.nome}.`);
   }
 
   protected async editarEntrega({ entrega, quantidade, data }: { entrega: Entrega; quantidade: number; data: string }) {

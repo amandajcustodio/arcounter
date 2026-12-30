@@ -15,7 +15,7 @@ import { FormConta } from './form-conta';
   template: `
     <app-janela [titulo]="'Onde está: ' + linha().nome" (fechou)="fechou.emit()">
       @if (contas(); as todas) {
-        <p class="apagado">Dá para guardar só o que já foi fabricado: {{ linha().itemConcluidos | number }} de {{ linha().quantidade | number }}.</p>
+        <p class="apagado">Aqui você divide entre as contas o que foi lançado e ainda não foi entregue: {{ disponiveis() | number }}.</p>
         <ul>
           @for (c of todas; track c.id) {
             <li>
@@ -30,7 +30,7 @@ import { FormConta } from './form-conta';
         <button type="button" class="botao" (click)="cadastrando.set(true)"><app-icone nome="adicionar" />Nova conta</button>
         <div class="rodape-janela">
           <p>
-            <strong>{{ total() | number }} de {{ linha().itemConcluidos | number }}</strong> em contas
+            <strong>{{ total() | number }} de {{ disponiveis() | number }}</strong> em contas
             @if (falta() > 0) { <span class="apagado">({{ falta() | number }} sem conta)</span> }
             @if (falta() < 0) { <span class="excesso">Tire {{ -falta() | number }} para poder salvar.</span> }
           </p>
@@ -66,8 +66,9 @@ export class Guardar implements OnInit {
     Object.entries(this.quantidades()).flatMap(([id, quantidade]) => (quantidade ? [{ contaId: Number(id), quantidade }] : [])),
   );
   protected readonly total = computed(() => this.lista().reduce((soma, c) => soma + c.quantidade, 0));
-  /** Negativo quando há mais em contas do que fabricado, o que antes era permitido. */
-  protected readonly falta = computed(() => this.linha().itemConcluidos - this.total());
+  protected readonly disponiveis = computed(() => this.linha().itemConcluidos - this.linha().entregue);
+  /** Negativo quando há mais em contas do que deveria, o que antes era permitido. */
+  protected readonly falta = computed(() => this.disponiveis() - this.total());
 
   async ngOnInit() {
     this.quantidades.set(Object.fromEntries(this.linha().contas.map((c) => [c.id, c.quantidade])));

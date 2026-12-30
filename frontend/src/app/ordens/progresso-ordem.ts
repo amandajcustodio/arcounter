@@ -3,15 +3,15 @@ import { Component, computed, input } from '@angular/core';
 import { ReaisPipe } from '../comum/reais';
 import { Ordem, porcento, resumir } from '../modelos';
 
-/** Andamento da fabricação, do valor e das entregas. Um não é calculado a partir do outro. */
+/** Andamento do que foi lançado, do valor e das entregas. Um não é calculado a partir do outro. */
 @Component({
   selector: 'app-progresso-ordem',
   imports: [DecimalPipe, ReaisPipe],
   template: `
     <div>
-      <p class="tipo">Fabricação</p>
+      <p class="tipo">Lançados</p>
       <p class="numero"><strong>{{ r().percentual }}%</strong> {{ r().concluidos | number }} de {{ r().total | number }}</p>
-      <progress [value]="r().concluidos" [max]="r().total || 1" [class.concluida]="r().percentual === 100" aria-label="Progresso de fabricação"></progress>
+      <progress [value]="r().concluidos" [max]="r().total || 1" [class.concluida]="r().percentual === 100" aria-label="Progresso dos lançados"></progress>
     </div>
     <div>
       <p class="tipo">Valor atingido ({{ r().percentualValor }}%)</p>

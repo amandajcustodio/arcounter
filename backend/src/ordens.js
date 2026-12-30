@@ -45,8 +45,8 @@ async function carregarOrdens(consultar, id = null) {
       [id],
     ),
     consultar(
-      `SELECT e.id, e.ordem_item_id AS "linhaId", e.quantidade, e.data
-       FROM entregas e JOIN ordem_itens oi ON oi.id = e.ordem_item_id
+      `SELECT e.id, e.ordem_item_id AS "linhaId", e.quantidade, e.data, c.nome AS conta
+       FROM entregas e JOIN ordem_itens oi ON oi.id = e.ordem_item_id LEFT JOIN contas c ON c.id = e.conta_id
        WHERE $1::int IS NULL OR oi.ordem_id = $1 ORDER BY e.data DESC, e.id DESC`,
       [id],
     ),
@@ -82,6 +82,7 @@ async function carregarOrdens(consultar, id = null) {
         entregue,
         restante: linha.quantidade - entregue,
         entregas: historico,
+        // O que está nas contas agora: o lançado em cada uma, menos o que saiu dela nas entregas.
         contas: (guardadosPorLinha.get(linha.id) ?? []).map(({ linhaId, ...c }) => c),
       };
     }),
@@ -230,7 +231,7 @@ function rotasOrdens(db) {
         dia,
       ],
     );
-    await registrar(consultar, ordemId, 'lancamento', `Lançou ${quantidade}x ${item.nome}`, { linhaId: linha.id });
+    await registrar(consultar, ordemId, 'lancamento', `Adicionou ${quantidade}x ${item.nome} à ordem`, { linhaId: linha.id });
   };
 
   // ---- Ordens ----
@@ -320,7 +321,7 @@ function rotasOrdens(db) {
       if (quantidade < linha.entregue) {
         throw new ErroHttp(400, `Já foram entregues ${linha.entregue}. A quantidade não pode ser menor que isso.`);
       }
-      if (quantidade < linha.guardado) {
+      if (quantidade < linha.entregue + linha.guardado) {
         throw new ErroHttp(400, `Há ${linha.guardado} guardados nas contas. Mude isso antes de diminuir a quantidade.`);
       }
 
@@ -389,7 +390,7 @@ function rotasOrdens(db) {
       const antes = { ...feitos };
       for (const parte of partes) feitos[parte] = concluidos;
       // Só barra a diminuição: quem já tem contas a mais precisa poder aumentar o que fabricou.
-      if (feitos[ARMA] < antes[ARMA] && feitos[ARMA] < linha.guardado) {
+      if (feitos[ARMA] < antes[ARMA] && feitos[ARMA] < linha.entregue + linha.guardado) {
         throw new ErroHttp(400, `Há ${linha.guardado} guardados nas contas. Mude isso antes de diminuir os fabricados.`);
       }
       await gravarFeitos(consultar, linha, feitos);
@@ -398,6 +399,73 @@ function rotasOrdens(db) {
       return linha.ordemId;
     });
     res.json(await buscarOrdem(ordemId));
+  });
+
+  const contaEscolhida = (valor) => (valor === undefined || valor === null ? null : inteiro(valor, 'a conta', 1));
+
+  /** Fabricados que não foram entregues nem estão em conta nenhuma. */
+  const semConta = (linha) => Math.max(0, lerFeitos(linha)[ARMA] - linha.entregue - linha.guardado);
+
+  /** Soma (ou tira, se negativo) no que o item tem em uma conta. Devolve o nome da conta. */
+  const mudarConta = async (consultar, linha, contaId, diferenca) => {
+    const [conta] = await consultar(
+      `SELECT c.nome, COALESCE(g.quantidade, 0) AS tem FROM contas c
+       LEFT JOIN ordem_item_contas g ON g.conta_id = c.id AND g.ordem_item_id = $1 WHERE c.id = $2`,
+      [linha.id, contaId],
+    );
+    if (!conta) throw new ErroHttp(400, 'A conta escolhida não existe mais. Recarregue a página.');
+    const fica = conta.tem + diferenca;
+    if (fica < 0) throw new ErroHttp(400, `A conta ${conta.nome} tem só ${conta.tem} de ${linha.nome}.`);
+    if (fica === 0) await consultar('DELETE FROM ordem_item_contas WHERE ordem_item_id = $1 AND conta_id = $2', [linha.id, contaId]);
+    else {
+      await consultar(
+        `INSERT INTO ordem_item_contas (ordem_item_id, conta_id, quantidade) VALUES ($1, $2, $3)
+         ON CONFLICT (ordem_item_id, conta_id) DO UPDATE SET quantidade = EXCLUDED.quantidade`,
+        [linha.id, contaId, fica],
+      );
+    }
+    return conta.nome;
+  };
+
+  /**
+   * Lança o que foi fabricado, direto em uma conta (sem conta, fica avulso). Com "tirar", desfaz um lançamento errado.
+   * Com "parte" ("arma" ou o id do attachment), só daquela peça; sem, de todas. As contas guardam a arma, não os attachments.
+   */
+  rotas.post('/ordem-itens/:id/lancamentos', async (req, res) => {
+    const quantidade = inteiro(req.body?.quantidade, 'a quantidade', 1);
+    const contaId = contaEscolhida(req.body.contaId);
+    const tirar = req.body.tirar === true;
+    const ordemId = await db.transacao(async (consultar) => {
+      const linha = await travarLinha(consultar, idDaRota(req.params.id));
+      const feitos = lerFeitos(linha);
+      const partes = req.body.parte === undefined ? Object.keys(feitos) : [String(req.body.parte)];
+      if (!partes.every((p) => Object.hasOwn(feitos, p))) {
+        throw new ErroHttp(400, 'Este attachment não está mais na arma. Recarregue a página.');
+      }
+      const comArma = partes.includes(ARMA);
+      if (contaId !== null && !comArma) throw new ErroHttp(400, 'Só a arma fica em uma conta, não os attachments.');
+      const maximo = Math.max(0, Math.min(...partes.map((p) => (tirar ? feitos[p] - linha.entregue : linha.quantidade - feitos[p]))));
+      if (quantidade > maximo) {
+        throw new ErroHttp(400, tirar ? `Dá para tirar no máximo ${maximo}: o resto não foi lançado ou já foi entregue.` : `Só falta lançar ${maximo}.`);
+      }
+      if (tirar && comArma && contaId === null && quantidade > semConta(linha)) {
+        throw new ErroHttp(400, `Só ${semConta(linha)} estão sem conta. Escolha de qual conta tirar.`);
+      }
+      const diferenca = tirar ? -quantidade : quantidade;
+      const conta = contaId === null ? '' : await mudarConta(consultar, linha, contaId, diferenca);
+      for (const p of partes) feitos[p] += diferenca;
+      await gravarFeitos(consultar, linha, feitos);
+
+      const peca = linha.attachments.find((a) => partes.length === 1 && String(a.itemId) === partes[0]);
+      const so = !peca && linha.attachments.length && partes.length === 1 ? ', só a arma' : '';
+      const nome = (peca ? `${peca.nome} (${linha.nome})` : linha.nome) + so;
+      const total = Math.min(...partes.map((p) => feitos[p]));
+      const texto = `${tirar ? 'Tirou dos lançados' : 'Lançou'} ${quantidade}x ${nome}${conta && `, ${tirar ? 'da' : 'na'} conta ${conta}`}. Total lançado: ${total} de ${linha.quantidade}`;
+      await registrar(consultar, linha.ordemId, 'producao', texto, { linhaId: linha.id });
+      await atualizarStatus(consultar, linha.ordemId, linha.ordem);
+      return linha.ordemId;
+    });
+    res.status(201).json(await buscarOrdem(ordemId));
   });
 
   /** Ex.: "6x Principal, 4x Farm 2". Vazio se nada está guardado. */
@@ -412,7 +480,7 @@ function rotasOrdens(db) {
 
   /**
    * Em que contas do jogo o item está. A lista enviada substitui a anterior; o que não está em conta nenhuma fica de fora.
-   * Só dá para guardar o que já foi fabricado. Em uma arma, vale a arma, mesmo que faltem attachments.
+   * Só dá para guardar o que já foi lançado e ainda não foi entregue. Em uma arma, vale a arma, mesmo que faltem attachments.
    */
   rotas.put('/ordem-itens/:id/contas', async (req, res) => {
     const contas = lista(req.body?.contas, 'as contas', 500).map((c) => ({
@@ -423,9 +491,9 @@ function rotasOrdens(db) {
     const ordemId = await db.transacao(async (consultar) => {
       const linha = await travarLinha(consultar, idDaRota(req.params.id));
       const total = contas.reduce((soma, c) => soma + c.quantidade, 0);
-      const fabricados = lerFeitos(linha)[ARMA];
-      if (total > fabricados) {
-        throw new ErroHttp(400, `A soma das contas (${total}) passa do que já foi fabricado (${fabricados}).`);
+      const disponiveis = lerFeitos(linha)[ARMA] - linha.entregue;
+      if (total > disponiveis) {
+        throw new ErroHttp(400, `A soma das contas (${total}) passa do que foi lançado e ainda não foi entregue (${disponiveis}).`);
       }
       const antes = await descreverContas(consultar, linha.id);
       await consultar('DELETE FROM ordem_item_contas WHERE ordem_item_id = $1', [linha.id]);
@@ -457,6 +525,24 @@ function rotasOrdens(db) {
     res.json(await buscarOrdem(ordemId));
   });
 
+  /**
+   * Tira a entrega da conta de onde ela saiu; o total lançado não muda. Negativo devolve.
+   * Sem conta, sai do que está avulso, e o que passar disso é lançado junto.
+   */
+  const tirarDaConta = async (consultar, linha, contaId, quantidade) => {
+    if (contaId !== null) return mudarConta(consultar, linha, contaId, -quantidade);
+    const feitos = lerFeitos(linha);
+    const falta = quantidade - semConta(linha);
+    if (falta <= 0) return '';
+    if (feitos[ARMA] + falta > linha.quantidade) {
+      throw new ErroHttp(400, `Há ${linha.guardado} guardados nas contas. Escolha de qual conta a entrega vai sair.`);
+    }
+    feitos[ARMA] += falta;
+    await gravarFeitos(consultar, linha, feitos);
+    [linha.concluidos, linha.partesFeitas] = [paraGravar(feitos)[0], JSON.parse(paraGravar(feitos)[1])];
+    return '';
+  };
+
   /** O que foi entregue também conta como concluído. */
   const acompanharEntrega = async (consultar, linha) => {
     const [{ entregue }] = await consultar(
@@ -472,6 +558,7 @@ function rotasOrdens(db) {
   // ---- Entregas (histórico) ----
   rotas.post('/ordem-itens/:id/entregas', async (req, res) => {
     const quantidade = inteiro(req.body?.quantidade, 'a quantidade entregue', 1);
+    const contaId = contaEscolhida(req.body.contaId);
     const ordemId = await db.transacao(async (consultar) => {
       const linha = await travarLinha(consultar, idDaRota(req.params.id));
       const restante = linha.quantidade - linha.entregue;
@@ -479,12 +566,14 @@ function rotasOrdens(db) {
       if (quantidade > restante) {
         throw new ErroHttp(400, `Quantidade maior do que falta entregar (${restante}).`);
       }
-      await consultar('INSERT INTO entregas (ordem_item_id, quantidade, data) VALUES ($1, $2, $3)', [
+      const conta = await tirarDaConta(consultar, linha, contaId, quantidade);
+      await consultar('INSERT INTO entregas (ordem_item_id, quantidade, data, conta_id) VALUES ($1, $2, $3, $4)', [
         linha.id,
         quantidade,
         new Date().toISOString(),
+        contaId,
       ]);
-      await registrar(consultar, linha.ordemId, 'entrega', `Entregou ${quantidade}x ${linha.nome}`, { linhaId: linha.id });
+      await registrar(consultar, linha.ordemId, 'entrega', `Entregou ${quantidade}x ${linha.nome}${conta && `, da conta ${conta}`}`, { linhaId: linha.id });
       await acompanharEntrega(consultar, linha);
       return linha.ordemId;
     });
@@ -496,7 +585,7 @@ function rotasOrdens(db) {
     const [dona] = await consultar('SELECT ordem_item_id AS "linhaId" FROM entregas WHERE id = $1', [id]);
     if (!dona) throw new ErroHttp(404, 'Entrega não encontrada.');
     const linha = await travarLinha(consultar, dona.linhaId);
-    const [entrega] = await consultar('SELECT id, quantidade, data FROM entregas WHERE id = $1', [id]);
+    const [entrega] = await consultar('SELECT id, quantidade, data, conta_id AS "contaId" FROM entregas WHERE id = $1', [id]);
     if (!entrega) throw new ErroHttp(404, 'Entrega não encontrada.');
     return { linha, entrega };
   };
@@ -510,6 +599,8 @@ function rotasOrdens(db) {
       if (quantidade > maximo) {
         throw new ErroHttp(400, `Esta entrega pode ter no máximo ${maximo}.`);
       }
+      const diferenca = quantidade - entrega.quantidade;
+      if (diferenca) await tirarDaConta(consultar, linha, entrega.contaId, diferenca);
       await consultar('UPDATE entregas SET quantidade = $1, data = $2 WHERE id = $3', [quantidade, data, entrega.id]);
       const mudou = [entrega.quantidade !== quantidade && `${entrega.quantidade}x → ${quantidade}x`, entrega.data !== data && 'data'].filter(Boolean);
       if (mudou.length) {
@@ -524,6 +615,7 @@ function rotasOrdens(db) {
   rotas.delete('/entregas/:id', async (req, res) => {
     const ordemId = await db.transacao(async (consultar) => {
       const { linha, entrega } = await travarEntrega(consultar, idDaRota(req.params.id));
+      await tirarDaConta(consultar, linha, entrega.contaId, -entrega.quantidade);
       await consultar('DELETE FROM entregas WHERE id = $1', [entrega.id]);
       await registrar(consultar, linha.ordemId, 'entrega', `Excluiu uma entrega de ${entrega.quantidade}x ${linha.nome}`, { linhaId: linha.id });
       return linha.ordemId;

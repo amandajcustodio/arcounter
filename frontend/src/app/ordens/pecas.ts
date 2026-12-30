@@ -1,18 +1,12 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { LinhaOrdem, ROTULO_SLOT, pecasDaLinha } from '../modelos';
-import { Concluir } from './concluir';
+import { Lancados } from './lancados';
 
-export interface Marcacao {
-  concluidos: number;
-  /** "arma" ou o id do attachment. Sem ela, vale para a linha inteira. */
-  parte?: string | number;
-}
-
-/** A arma e cada attachment dela, marcados um a um. A arma só está concluída com todos prontos. */
+/** A arma e cada attachment dela, lançados um a um. A arma só está concluída com todos prontos. */
 @Component({
   selector: 'app-pecas',
-  imports: [Concluir, DecimalPipe],
+  imports: [Lancados, DecimalPipe],
   template: `
     <div class="resumo-pecas" [class.completa]="completa()">
       @if (completa()) {
@@ -30,12 +24,11 @@ export interface Marcacao {
             <span class="tipo">{{ p.slot ? 'Attachment · ' + rotulosSlot[p.slot] : 'Arma' }}</span>
             <strong>{{ p.nome }}</strong>
           </div>
-          <app-concluir [nome]="p.nome" [feitos]="p.feitos" [quantidade]="linha().quantidade" [entregue]="linha().entregue" [ocupado]="ocupado()"
-            (mudou)="marcou.emit({ concluidos: $event, parte: p.parte })" />
+          <app-lancados [nome]="p.nome" [feitos]="p.feitos" [quantidade]="linha().quantidade" [podeLancar]="linha().entregue < linha().quantidade" (lancar)="lancar.emit(p.parte)" />
         </li>
       }
     </ul>
-    <p class="tipo">A arma só conta como concluída quando ela e todos os attachments estão marcados.</p>
+    <p class="tipo">A arma só conta como concluída quando ela e todos os attachments foram lançados.</p>
   `,
   styles: `
     :host { display: block; margin-top: 0.75rem; padding: 0.75rem 1rem; background: var(--campo); border-radius: var(--raio); }
@@ -51,8 +44,8 @@ export interface Marcacao {
 })
 export class Pecas {
   readonly linha = input.required<LinhaOrdem>();
-  readonly ocupado = input(false);
-  readonly marcou = output<Marcacao>();
+  /** "arma" ou o id do attachment. */
+  readonly lancar = output<string | number>();
 
   protected readonly rotulosSlot = ROTULO_SLOT;
   protected readonly pecas = computed(() => pecasDaLinha(this.linha()));
