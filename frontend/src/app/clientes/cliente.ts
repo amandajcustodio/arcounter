@@ -8,7 +8,7 @@ import { Icone } from '../comum/icone';
 import { Menu } from '../comum/menu';
 import { ReaisPipe } from '../comum/reais';
 import { FotoItem } from '../itens/foto-item';
-import { Cliente, Ordem, ROTULO_STATUS, resumir, somarCompras } from '../modelos';
+import { Cliente, Ordem, ROTULO_STATUS, outrosNomes, resumir, somarCompras } from '../modelos';
 import { FormCliente } from './form-cliente';
 
 @Component({
@@ -19,7 +19,8 @@ import { FormCliente } from './form-cliente';
     @if (cliente(); as c) {
       <div class="cabecalho">
         <div>
-          <h1>{{ c.nome }}</h1>
+          <h1>{{ c.exibicao }}</h1>
+          @if (outrosNomes(c); as nomes) { <p>{{ nomes }}</p> }
           <p class="datas-ordem">
             <span><span class="apagado">Contato:</span> {{ c.contato || 'não informado' }}</span>
             <span><span class="apagado">Origem:</span> {{ c.origem || 'não informada' }}</span>
@@ -108,6 +109,7 @@ export class ClientePagina implements OnInit {
   /** Vem da rota /clientes/:id */
   readonly id = input.required<string>();
   protected readonly rotulos = ROTULO_STATUS;
+  protected readonly outrosNomes = outrosNomes;
   protected readonly cliente = signal<Cliente | null>(null);
   protected readonly ordens = signal<Ordem[]>([]);
   protected readonly editando = signal(false);
@@ -129,7 +131,7 @@ export class ClientePagina implements OnInit {
   }
 
   protected async excluir(cliente: Cliente) {
-    const sim = await this.avisos.confirmar(`Excluir ${cliente.nome}?`, 'As ordens deste cliente continuam, mas ficam sem cliente.');
+    const sim = await this.avisos.confirmar(`Excluir ${cliente.exibicao}?`, 'As ordens deste cliente continuam, mas ficam sem cliente.');
     if (sim && (await this.avisos.tentar(this.api.excluirCliente(cliente.id)))) {
       this.avisos.mostrar('Cliente excluído.');
       this.router.navigate(['/clientes']);

@@ -3,7 +3,7 @@ import { Api } from '../api';
 import { Avisos } from '../avisos';
 import { Icone } from '../comum/icone';
 import { Opcao, Seletor } from '../comum/seletor';
-import { Cliente } from '../modelos';
+import { Cliente, outrosNomes } from '../modelos';
 import { FormCliente } from './form-cliente';
 
 /** Escolhe o cliente de uma ordem, ou cadastra um na hora. */
@@ -37,7 +37,7 @@ export class CampoCliente {
   protected readonly cadastrando = signal(false);
   protected readonly opcoes = computed<Opcao<number>[]>(() => [
     { valor: 0, rotulo: 'Sem cliente' },
-    ...(this.clientes() ?? []).map((c) => ({ valor: c.id, rotulo: c.nome, detalhe: [c.contato, c.origem].filter(Boolean).join(' · ') })),
+    ...(this.clientes() ?? []).map((c) => ({ valor: c.id, rotulo: c.exibicao, detalhe: [outrosNomes(c), c.contato, c.origem].filter(Boolean).join(' · ') })),
   ]);
 
   constructor() {
@@ -46,7 +46,7 @@ export class CampoCliente {
 
   protected cadastrado(cliente: Cliente) {
     this.cadastrando.set(false);
-    this.clientes.update((cs) => [...(cs ?? []), cliente].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
+    this.clientes.update((cs) => [...(cs ?? []), cliente].sort((a, b) => a.exibicao.localeCompare(b.exibicao, 'pt-BR')));
     this.mudou.emit(cliente.id);
   }
 

@@ -193,10 +193,10 @@ test('clientes: CRUD, ligação com a ordem e exclusão sem apagar as ordens', a
   const dados = { nome: 'Zeca', contato: '11 99999-0000', origem: 'Discord' };
   const { status, corpo: zeca } = await api('POST', '/clientes', dados);
   assert.equal(status, 201);
-  const vazios = { observacoes: '', nota: null, comentarioNota: '' };
-  assert.deepEqual(zeca, { id: zeca.id, ...dados, ...vazios });
+  const vazios = { nicks: [], nickExibido: '', observacoes: '', nota: null, comentarioNota: '' };
+  assert.deepEqual(zeca, { id: zeca.id, exibicao: 'Zeca', ...dados, ...vazios });
   const { corpo: ana } = await api('POST', '/clientes', { nome: ' Ána ' });
-  assert.deepEqual(ana, { id: ana.id, nome: 'Ána', contato: '', origem: '', ...vazios });
+  assert.deepEqual(ana, { id: ana.id, exibicao: 'Ána', nome: 'Ána', contato: '', origem: '', ...vazios });
   assert.deepEqual((await api('GET', '/clientes')).corpo.map((c) => c.nome), ['Ána', 'Zeca']);
   assert.equal((await api('POST', '/clientes', { nome: ' ' })).status, 400);
   assert.equal((await api('PUT', '/clientes/999999', dados)).status, 404);
@@ -205,7 +205,7 @@ test('clientes: CRUD, ligação com a ordem e exclusão sem apagar as ordens', a
   assert.equal(ordem.cliente, null);
   const itens = [{ itemId: item.id, quantidade: 1 }];
   const nova = await api('POST', '/ordens', { ...DATAS, itens, clienteId: zeca.id });
-  assert.deepEqual(nova.corpo.cliente, { id: zeca.id, nome: 'Zeca' });
+  assert.deepEqual(nova.corpo.cliente, { id: zeca.id, nome: 'Zeca', nomes: ['Zeca'] });
   assert.equal((await api('POST', '/ordens', { ...DATAS, itens, clienteId: 999999 })).status, 400);
 
   assert.equal((await api('PUT', `/ordens/${ordem.id}/cliente`, { clienteId: 999999 })).status, 400);
@@ -224,10 +224,31 @@ test('clientes: CRUD, ligação com a ordem e exclusão sem apagar as ordens', a
   assert.ok(depois.every((o) => o.cliente === null));
 });
 
+test('nicks do cliente: vários, e o escolhido aparece no lugar do nome', async () => {
+  const dados = { nome: 'Zeca', nicks: [' Raider77 ', '', 'ZK', 'ZK'], nickExibido: 'ZK' };
+  const { corpo: zeca } = await api('POST', '/clientes', dados);
+  assert.deepEqual([zeca.nome, zeca.nicks, zeca.nickExibido, zeca.exibicao], ['Zeca', ['Raider77', 'ZK'], 'ZK', 'ZK']);
+  await api('POST', '/clientes', { nome: 'Ana', nicks: ['Zz'], nickExibido: 'Zz' });
+  assert.deepEqual((await api('GET', '/clientes')).corpo.map((c) => c.exibicao), ['ZK', 'Zz']);
+
+  const item = await criarItem();
+  const { corpo: ordem } = await api('POST', '/ordens', { ...DATAS, itens: [{ itemId: item.id, quantidade: 1 }], clienteId: zeca.id });
+  assert.deepEqual(ordem.cliente, { id: zeca.id, nome: 'ZK', nomes: ['Zeca', 'Raider77', 'ZK'] });
+  // Voltar a aparecer pelo nome vale também nas ordens que já existem e no dashboard.
+  assert.equal((await api('PUT', `/clientes/${zeca.id}`, { ...dados, nickExibido: '' })).corpo.exibicao, 'Zeca');
+  assert.equal((await api('GET', `/ordens/${ordem.id}`)).corpo.cliente.nome, 'Zeca');
+  const { medidas } = (await api('GET', '/painel?inicio=2026-01-01&fim=2026-12-31')).corpo;
+  assert.equal(medidas.ordensQuantidade.cliente[0].nome, 'Zeca');
+
+  for (const ruim of [{ nickExibido: 'Outro' }, { nicks: 'x' }, { nicks: ['x'.repeat(101)] }, { nicks: Array(21).fill('x') }]) {
+    assert.equal((await api('PUT', `/clientes/${zeca.id}`, { ...dados, ...ruim })).status, 400, JSON.stringify(ruim));
+  }
+});
+
 test('observações na ordem e no cliente, e avaliação de meia em meia estrela', async () => {
   const dados = { nome: 'Zeca', contato: '', origem: '', observacoes: 'Paga por Pix\nSó à noite', nota: 4.5, comentarioNota: 'Ótimo' };
   const { corpo: zeca } = await api('POST', '/clientes', dados);
-  assert.deepEqual(zeca, { id: zeca.id, ...dados });
+  assert.deepEqual(zeca, { id: zeca.id, exibicao: 'Zeca', nicks: [], nickExibido: '', ...dados });
   for (const nota of [0, 0.3, 5.5, -1, '4', true]) {
     assert.equal((await api('PUT', `/clientes/${zeca.id}`, { ...dados, nota })).status, 400, String(nota));
   }

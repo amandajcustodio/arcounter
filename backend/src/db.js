@@ -251,6 +251,12 @@ const MIGRACOES = {
     CREATE INDEX idx_entregas_conta ON entregas (conta_id);
     UPDATE historico SET texto = 'Adicionou' || substr(texto, 7) || ' à ordem' WHERE tipo = 'lancamento' AND texto LIKE 'Lançou %';
   `,
+  // nick_exibido é um dos nicks; vazio, o cliente aparece pelo nome.
+  '14-nicks-do-cliente': `
+    ALTER TABLE clientes
+      ADD COLUMN nicks        JSONB NOT NULL DEFAULT '[]',
+      ADD COLUMN nick_exibido TEXT  NOT NULL DEFAULT '';
+  `,
 };
 
 /** Todas as tabelas de uma área. */

@@ -227,12 +227,25 @@ export interface Conta {
 export interface Cliente {
   id: number;
   nome: string;
+  nicks: string[];
+  /** Um dos nicks; vazio, o cliente aparece pelo nome. */
+  nickExibido: string;
+  /** Como aparece no sistema: o nick exibido ou o nome. Quem calcula é o servidor. */
+  exibicao: string;
   contato: string;
   origem: string;
   observacoes: string;
   /** De 0,5 a 5, de meia em meia estrela. */
   nota: number | null;
   comentarioNota: string;
+}
+
+export type DadosCliente = Omit<Cliente, 'id' | 'exibicao'>;
+
+/** O nome e os nicks que não são o que aparece. */
+export function outrosNomes(c: Cliente): string {
+  const nicks = c.nicks.filter((n) => n !== c.nickExibido);
+  return [c.nickExibido && `Nome: ${c.nome}`, nicks.length && `${nicks.length === 1 ? 'Nick' : 'Nicks'}: ${nicks.join(', ')}`].filter(Boolean).join(' · ');
 }
 
 export interface Ordem {
@@ -244,7 +257,8 @@ export interface Ordem {
   status: Status;
   statusManual: boolean;
   observacoes: string;
-  cliente: Pick<Cliente, 'id' | 'nome'> | null;
+  /** "nome" é como o cliente aparece no sistema; "nomes", o nome e todos os nicks, para a busca. */
+  cliente: { id: number; nome: string; nomes: string[] } | null;
   itens: LinhaOrdem[];
   materiais?: MaterialDaOrdem[];
   /** Do mais novo para o mais antigo. Só vem quando a ordem é aberta. */

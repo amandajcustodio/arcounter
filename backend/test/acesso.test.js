@@ -299,5 +299,5 @@ test('cada usuário só vê e muda os próprios dados', async () => {
   assert.equal((await api('GET', '/itens', undefined, denovo.cookie)).status, 401);
   assert.deepEqual(await db.consultar("SELECT nspname FROM pg_namespace WHERE nspname = $1", [`dados_${idAna}`]), []);
   await assert.rejects(db.area(idAna), /não existe mais/);
-  assert.equal(await ver(leo.cookie), vistoLeo.replace(/(\{"id":1,"nome":"do leo","contato"[^}]*\})/, (c) => `${c},${JSON.stringify(extra)}`));
+  assert.equal(await ver(leo.cookie), vistoLeo.replace(/(\{"id":1,"nome":"do leo","nicks"[^}]*\})/, (c) => `${c},${JSON.stringify(extra)}`));
 });

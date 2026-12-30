@@ -4,6 +4,7 @@ const { validarConfiguracao } = require('./armas');
 const { carregarReceitas, montarPartes, consolidar } = require('./materiais');
 const { ARMA, lerFeitos, trocarAttachments, paraGravar, datarFabricacao } = require('./conclusao');
 const { ROTULO_STATUS, registrar, registrarFabricacao, descreverEdicao, listarHistorico } = require('./historico');
+const { EXIBICAO } = require('./clientes');
 const { ErroHttp, inteiro, centavos, lista, textoLivre, idDaRota, dia, momento } = require('./validacao');
 
 const STATUS = ['pendente', 'em_andamento', 'pausada', 'concluida', 'cancelada'];
@@ -30,8 +31,8 @@ async function carregarOrdens(consultar, id = null) {
   const [ordens, linhas, entregas, guardados] = await Promise.all([
     consultar(
       `SELECT o.id, o.data_criacao AS "dataCriacao", o.data_prevista AS "dataPrevista", o.status, o.status_manual AS "statusManual", o.observacoes,
-              CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('id', c.id, 'nome', c.nome) END AS cliente
-       FROM ordens o LEFT JOIN clientes c ON c.id = o.cliente_id
+              CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('id', c.id, 'nome', c.exibicao, 'nomes', jsonb_build_array(c.nome) || c.nicks) END AS cliente
+       FROM ordens o LEFT JOIN (SELECT id, nome, nicks, ${EXIBICAO} AS exibicao FROM clientes) c ON c.id = o.cliente_id
        WHERE $1::int IS NULL OR o.id = $1 ORDER BY o.data_criacao DESC, o.id DESC`,
       [id],
     ),

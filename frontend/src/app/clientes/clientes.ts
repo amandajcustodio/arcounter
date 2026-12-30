@@ -6,7 +6,7 @@ import { Avisos } from '../avisos';
 import { Estrelas } from '../comum/estrelas';
 import { Icone } from '../comum/icone';
 import { ReaisPipe } from '../comum/reais';
-import { Cliente, Ordem, normalizar, somarCompras } from '../modelos';
+import { Cliente, Ordem, normalizar, outrosNomes, somarCompras } from '../modelos';
 import { FormCliente } from './form-cliente';
 
 @Component({
@@ -21,13 +21,14 @@ import { FormCliente } from './form-cliente';
     @if (clientes(); as todos) {
       @if (todos.length) {
         <div class="filtros">
-          <input type="search" class="busca" placeholder="Buscar por nome, contato ou origem" aria-label="Buscar cliente" [value]="termo()" (input)="termo.set($any($event.target).value)" />
+          <input type="search" class="busca" placeholder="Buscar por nome, nick, contato ou origem" aria-label="Buscar cliente" [value]="termo()" (input)="termo.set($any($event.target).value)" />
         </div>
         <ul class="lista-clientes">
           @for (c of visiveis(); track c.cliente.id) {
             <li class="cartao cliente">
               <div>
-                <h2><a [routerLink]="['/clientes', c.cliente.id]">{{ c.cliente.nome }}</a></h2>
+                <h2><a [routerLink]="['/clientes', c.cliente.id]">{{ c.cliente.exibicao }}</a></h2>
+                @if (outrosNomes(c.cliente); as nomes) { <p class="apagado">{{ nomes }}</p> }
                 <p class="apagado">{{ c.cliente.contato || 'Sem contato' }}</p>
                 @if (c.cliente.nota) { <app-estrelas [valor]="c.cliente.nota" /> }
               </div>
@@ -37,8 +38,8 @@ import { FormCliente } from './form-cliente';
                 <div><dt>Total comprado</dt><dd>{{ c.valor | reais }}</dd></div>
               </dl>
               <div class="icones">
-                <button type="button" class="botao so-icone" title="Editar" [attr.aria-label]="'Editar ' + c.cliente.nome" (click)="editando.set(c.cliente)"><app-icone nome="editar" /></button>
-                <button type="button" class="botao so-icone apagar" title="Excluir" [attr.aria-label]="'Excluir ' + c.cliente.nome" (click)="excluir(c.cliente)"><app-icone nome="excluir" /></button>
+                <button type="button" class="botao so-icone" title="Editar" [attr.aria-label]="'Editar ' + c.cliente.exibicao" (click)="editando.set(c.cliente)"><app-icone nome="editar" /></button>
+                <button type="button" class="botao so-icone apagar" title="Excluir" [attr.aria-label]="'Excluir ' + c.cliente.exibicao" (click)="excluir(c.cliente)"><app-icone nome="excluir" /></button>
               </div>
             </li>
           } @empty {
@@ -65,6 +66,7 @@ export class ClientesPagina {
   private readonly api = inject(Api);
   private readonly avisos = inject(Avisos);
 
+  protected readonly outrosNomes = outrosNomes;
   protected readonly clientes = signal<Cliente[] | null>(null);
   protected readonly termo = signal('');
   protected readonly editando = signal<Cliente | 'novo' | null>(null);
@@ -74,7 +76,7 @@ export class ClientesPagina {
     const palavras = normalizar(this.termo().trim()).split(/\s+/);
     return (this.clientes() ?? [])
       .filter((c) => {
-        const alvo = normalizar(`${c.nome} ${c.contato} ${c.origem}`);
+        const alvo = normalizar(`${c.nome} ${c.nicks.join(' ')} ${c.contato} ${c.origem}`);
         return palavras.every((p) => alvo.includes(p));
       })
       .map((cliente) => ({ cliente, ...somarCompras(this.ordens().filter((o) => o.cliente?.id === cliente.id)) }));
@@ -93,7 +95,7 @@ export class ClientesPagina {
   }
 
   protected async excluir(cliente: Cliente) {
-    const sim = await this.avisos.confirmar(`Excluir ${cliente.nome}?`, 'As ordens deste cliente continuam, mas ficam sem cliente.');
+    const sim = await this.avisos.confirmar(`Excluir ${cliente.exibicao}?`, 'As ordens deste cliente continuam, mas ficam sem cliente.');
     if (sim && (await this.avisos.tentar(this.api.excluirCliente(cliente.id)))) {
       this.avisos.mostrar('Cliente excluído.');
       await this.carregar();

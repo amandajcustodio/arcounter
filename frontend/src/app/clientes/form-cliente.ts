@@ -1,14 +1,20 @@
-import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { Api } from '../api';
 import { Avisos } from '../avisos';
 import { Estrelas } from '../comum/estrelas';
+import { Icone } from '../comum/icone';
 import { Janela } from '../comum/janela';
+import { Opcao, Seletor } from '../comum/seletor';
 import { Cliente } from '../modelos';
+
+const MAX_NICKS = 20;
+/** Na escolha de como o cliente aparece; os outros valores são posições na lista de nicks. */
+const PELO_NOME = -1;
 
 /** Cadastrar ou editar um cliente. */
 @Component({
   selector: 'app-form-cliente',
-  imports: [Janela, Estrelas],
+  imports: [Janela, Estrelas, Icone, Seletor],
   template: `
     <app-janela [titulo]="cliente() ? 'Editar cliente' : 'Novo cliente'" (fechou)="fechou.emit()">
       <form class="formulario" (submit)="$event.preventDefault(); salvar()">
@@ -16,6 +22,24 @@ import { Cliente } from '../modelos';
           <label for="cliente-nome">Nome</label>
           <input id="cliente-nome" required maxlength="100" autocomplete="off" [value]="nome()" (input)="nome.set($any($event.target).value)" />
         </div>
+        <fieldset>
+          <legend>Nicks (opcional)</legend>
+          @for (n of nicks(); track $index) {
+            <div class="nick">
+              <input maxlength="100" autocomplete="off" [attr.aria-label]="'Nick ' + ($index + 1)" [value]="n" (input)="mudarNick($index, $any($event.target).value)" />
+              <button type="button" class="botao so-icone apagar" title="Remover nick" [attr.aria-label]="'Remover nick ' + (n || $index + 1)" (click)="removerNick($index)"><app-icone nome="excluir" /></button>
+            </div>
+          }
+          @if (nicks().length < limite) {
+            <button type="button" class="botao" (click)="adicionarNick()"><app-icone nome="adicionar" />Adicionar nick</button>
+          }
+        </fieldset>
+        @if (opcoes().length > 1) {
+          <div>
+            <label for="cliente-exibicao">Como aparece no sistema</label>
+            <app-seletor idCampo="cliente-exibicao" [opcoes]="opcoes()" [valor]="exibido()" (mudou)="exibido.set($event)" />
+          </div>
+        }
         <div>
           <label for="cliente-contato">Contato (opcional)</label>
           <input id="cliente-contato" maxlength="200" autocomplete="off" placeholder="Telefone, e-mail, usuário…" [value]="contato()" (input)="contato.set($any($event.target).value)" />
@@ -42,10 +66,14 @@ import { Cliente } from '../modelos';
       </form>
     </app-janela>
   `,
+  styles: `
+    .nick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; margin-bottom: 0.5rem; }
+  `,
 })
 export class FormCliente implements OnInit {
   private readonly api = inject(Api);
   private readonly avisos = inject(Avisos);
+  private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Sem cliente, cadastra um novo. */
   readonly cliente = input<Cliente | null>(null);
@@ -53,6 +81,14 @@ export class FormCliente implements OnInit {
   readonly fechou = output<void>();
 
   protected readonly nome = signal('');
+  protected readonly limite = MAX_NICKS;
+  protected readonly nicks = signal<string[]>([]);
+  /** Guarda a posição, e não o texto, para continuar valendo enquanto o nick é corrigido. */
+  protected readonly exibido = signal(PELO_NOME);
+  protected readonly opcoes = computed<Opcao<number>[]>(() => [
+    { valor: PELO_NOME, rotulo: this.nome().trim() || 'Nome', detalhe: 'Nome' },
+    ...this.nicks().flatMap((n, i) => (n.trim() ? [{ valor: i, rotulo: n.trim(), detalhe: 'Nick' }] : [])),
+  ]);
   protected readonly contato = signal('');
   protected readonly origem = signal('');
   protected readonly observacoes = signal('');
@@ -64,6 +100,8 @@ export class FormCliente implements OnInit {
     const cliente = this.cliente();
     if (!cliente) return;
     this.nome.set(cliente.nome);
+    this.nicks.set(cliente.nicks);
+    this.exibido.set(cliente.nicks.indexOf(cliente.nickExibido));
     this.contato.set(cliente.contato);
     this.origem.set(cliente.origem);
     this.observacoes.set(cliente.observacoes);
@@ -71,9 +109,28 @@ export class FormCliente implements OnInit {
     this.comentarioNota.set(cliente.comentarioNota);
   }
 
+  protected mudarNick(posicao: number, nick: string) {
+    this.nicks.update((ns) => ns.map((n, i) => (i === posicao ? nick : n)));
+    // Apagado o texto do nick que aparecia, volta para o nome.
+    if (!nick.trim() && this.exibido() === posicao) this.exibido.set(PELO_NOME);
+  }
+
+  protected adicionarNick() {
+    this.nicks.update((ns) => [...ns, '']);
+    // O campo só existe depois que a tela é atualizada.
+    setTimeout(() => this.elemento.nativeElement.querySelector<HTMLInputElement>('.nick:last-of-type input')?.focus());
+  }
+
+  protected removerNick(posicao: number) {
+    this.nicks.update((ns) => ns.filter((_, i) => i !== posicao));
+    this.exibido.update((e) => (e === posicao ? PELO_NOME : e > posicao ? e - 1 : e));
+  }
+
   protected async salvar() {
     const dados = {
       nome: this.nome(),
+      nicks: this.nicks(),
+      nickExibido: this.nicks()[this.exibido()]?.trim() ?? '',
       contato: this.contato(),
       origem: this.origem(),
       observacoes: this.observacoes(),

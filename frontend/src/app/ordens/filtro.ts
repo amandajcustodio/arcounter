@@ -19,7 +19,7 @@ export const OPCOES_ANDAMENTO = opcoes(ANDAMENTOS);
 export const OPCOES_SEQUENCIA = opcoes(SEQUENCIAS);
 
 const VAZIO = {
-  /** Número da ordem, nome do cliente ou de um item. */
+  /** Número da ordem, nome ou nick do cliente, ou nome de um item. */
   busca: '',
   entrega: '' as keyof typeof ENTREGAS,
   /** Só valem com "Escolher datas"; vazio não limita. */
@@ -96,7 +96,7 @@ export function filtrarOrdens(ordens: Ordem[], f: Filtro): Ordem[] {
     .map((ordem) => ({ ordem, r: resumir(ordem) }))
     .filter(({ ordem, r }) => {
       if (numero ? ordem.id !== Number(numero) : termo) {
-        const alvo = normalizar(['ordem ' + ordem.id, ordem.cliente?.nome, ...ordem.itens.map((l) => l.nome)].join(' '));
+        const alvo = normalizar(['ordem ' + ordem.id, ...(ordem.cliente?.nomes ?? []), ...ordem.itens.map((l) => l.nome)].join(' '));
         if (numero || !termo.split(/\s+/).every((p) => alvo.includes(p))) return false;
       }
       if (f.entrega === 'atrasadas' && !r.atrasada) return false;

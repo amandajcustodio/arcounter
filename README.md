@@ -91,6 +91,8 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
 - Não dá para entregar mais do que falta, nem reduzir a quantidade pedida abaixo do que já foi entregue.
 - Um item que está em alguma ordem não pode ser excluído do cadastro.
 - Uma ordem pode ter um cliente. Excluir o cliente não apaga as ordens dele; elas ficam sem cliente.
+- Um cliente pode ter vários nicks e aparecer pelo nome ou por um deles, em todo o sistema, inclusive nas ordens antigas e no PDF.
+  A busca encontra por qualquer um.
 - O total comprado por um cliente soma as ordens dele, menos as canceladas. O sistema não registra pagamentos.
 - O que foi fabricado é lançado em uma conta do jogo (ou sem conta, para informar depois). Um lançamento errado é desfeito na
   mesma janela, em "Tirar (corrigir)".

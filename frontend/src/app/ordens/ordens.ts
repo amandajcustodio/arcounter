@@ -7,10 +7,13 @@ import { Icone } from '../comum/icone';
 import { Menu } from '../comum/menu';
 import { ReaisPipe } from '../comum/reais';
 import { FotoItem } from '../itens/foto-item';
-import { LinhaOrdem, Ordem, ROTULO_STATUS, STATUS, prazo, resumir } from '../modelos';
+import { LinhaOrdem, Ordem, ROTULO_STATUS, STATUS, Status, prazo, resumir } from '../modelos';
 import { Acompanhamento } from './acompanhamento';
 import { FiltroOrdens, contarFiltros, filtrarOrdens } from './filtro';
 import { FiltrosOrdens } from './filtros-ordens';
+
+const TODAS = 'todas';
+const ABAS: Status[] = ['em_andamento', 'pendente', 'pausada', 'concluida', 'cancelada'];
 
 @Component({
   selector: 'app-ordens',
@@ -72,8 +75,8 @@ import { FiltrosOrdens } from './filtros-ordens';
             </li>
           } @empty {
             <li class="vazio">
-              <p>Nenhuma ordem {{ atual() ? 'com este status' : '' }}{{ atual() && filtrando() ? ' e ' : '' }}{{ filtrando() ? 'com estes filtros' : '' }}.</p>
-              <button type="button" class="botao" (click)="filtro.limpar(); filtrar('')">Mostrar todas</button>
+              <p>Nenhuma ordem {{ atual() !== valorTodas ? 'com este status' : '' }}{{ atual() !== valorTodas && filtrando() ? ' e ' : '' }}{{ filtrando() ? 'com estes filtros' : '' }}.</p>
+              <button type="button" class="botao" (click)="filtro.limpar(); filtrar(valorTodas)">Mostrar todas</button>
             </li>
           }
         </ul>
@@ -102,9 +105,10 @@ export class OrdensPagina {
   private readonly avisos = inject(Avisos);
   private readonly router = inject(Router);
 
-  /** Vem do endereço: /ordens?status=pendente */
+  /** Vem do endereço: /ordens?status=pendente. Sem ele, a tela abre na primeira aba. */
   readonly status = input<string>();
   protected readonly rotulos = ROTULO_STATUS;
+  protected readonly valorTodas = TODAS;
   protected readonly ordens = signal<Ordem[] | null>(null);
   protected readonly lancando = signal<Ordem | null>(null);
   protected readonly filtro = inject(FiltroOrdens);
@@ -118,14 +122,14 @@ export class OrdensPagina {
     const ordens = this.filtradas();
     const contar = (s: string) => ordens.filter((o) => o.status === s).length;
     return [
-      { valor: '', nome: 'Todas', total: ordens.length },
-      ...STATUS.map((s) => ({ valor: s as string, nome: ROTULO_STATUS[s], total: contar(s) })).filter((f) => f.total || f.valor === this.status()),
+      ...ABAS.map((s) => ({ valor: s as string, nome: ROTULO_STATUS[s], total: contar(s) })).filter((f) => f.total || f.valor === this.atual()),
+      { valor: TODAS, nome: 'Todas', total: ordens.length },
     ];
   });
-  protected readonly atual = computed(() => STATUS.find((s) => s === this.status()) ?? '');
+  protected readonly atual = computed(() => [TODAS, ...STATUS].find((s) => s === this.status()) ?? ABAS[0]);
   protected readonly cartoes = computed(() =>
     this.filtradas()
-      .filter((o) => !this.atual() || o.status === this.atual())
+      .filter((o) => this.atual() === TODAS || o.status === this.atual())
       .map((ordem) => ({ ordem, prazo: prazo(ordem), aberta: !['concluida', 'cancelada'].includes(ordem.status), ...resumir(ordem) })),
   );
 
@@ -134,7 +138,7 @@ export class OrdensPagina {
   }
 
   protected filtrar(status: string) {
-    this.router.navigate([], { queryParams: { status: status || null }, replaceUrl: true });
+    this.router.navigate([], { queryParams: { status }, replaceUrl: true });
   }
 
   protected descricao(itens: LinhaOrdem[]) {
