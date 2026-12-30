@@ -24,7 +24,7 @@ function medir(todos) {
     tempo: dividir(registros, (r) => ({ id: r.dia, nome: r.dia }))
       .map((g) => ({ dia: g.id, total: g.total }))
       .sort((a, b) => a.dia.localeCompare(b.dia)),
-    status: dividir(registros, (r) => ({ id: r.ordem.status, nome: r.ordem.status })),
+    status: dividir(registros, (r) => ({ id: r.ordem.situacao, nome: r.ordem.situacao })),
     cliente: dividir(registros, ({ ordem: { cliente } }) => (cliente ? { id: String(cliente.id), nome: cliente.nome } : { id: '', nome: 'Sem cliente' })),
     item: dividir(registros.filter((r) => r.linha), ({ linha }) => ({ id: String(linha.itemId), nome: linha.nome })),
   };

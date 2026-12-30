@@ -82,11 +82,16 @@ export class Api {
   guardarLinha = (id: number, contas: { contaId: number; quantidade: number }[]) => this.put<Ordem>(`/ordem-itens/${id}/contas`, { contas });
   excluirLinha = (id: number) => this.delete<Ordem>(`/ordem-itens/${id}`);
 
-  entregar = (linhaId: number, quantidade: number, contaId: number | null) =>
-    this.post<Ordem>(`/ordem-itens/${linhaId}/entregas`, { quantidade, contaId });
+  /** Com "pago", registra também o pagamento do que está sendo entregue. */
+  entregar = (linhaId: number, dados: { quantidade: number; contaId: number | null; pago: boolean }) =>
+    this.post<Ordem>(`/ordem-itens/${linhaId}/entregas`, dados);
   editarEntrega = (id: number, quantidade: number, data: string) =>
     this.put<Ordem>(`/entregas/${id}`, { quantidade, data });
   excluirEntrega = (id: number) => this.delete<Ordem>(`/entregas/${id}`);
+
+  registrarPagamento = (ordemId: number, valor: number) => this.post<Ordem>(`/ordens/${ordemId}/pagamentos`, { valor });
+  editarPagamento = (id: number, valor: number, data: string) => this.put<Ordem>(`/pagamentos/${id}`, { valor, data });
+  excluirPagamento = (id: number) => this.delete<Ordem>(`/pagamentos/${id}`);
 
   private get<T>(rota: string) {
     return firstValueFrom(this.http.get<T>(`/api${rota}`));

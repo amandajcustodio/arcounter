@@ -6,7 +6,7 @@
       <div>
         <div class="titulo-ordem">
           <h1>Ordem {{ o.id }}</h1>
-          <app-seletor class="status" [class]="o.status" rotulo="Status da ordem" [opcoes]="opcoesStatus" [valor]="o.status"
+          <app-seletor class="status" [class]="o.status" rotulo="Status da ordem" [opcoes]="opcoesStatus()" [valor]="o.status"
             [desativado]="ocupado()" (mudou)="mudarStatus(o, $event)" />
         </div>
         <p class="datas-ordem">
@@ -50,7 +50,7 @@
       </p>
     }
 
-    <section class="cartao" aria-label="Andamento"><app-progresso-ordem [ordem]="o" [entregas]="true" /></section>
+    <section class="cartao" aria-label="Andamento"><app-progresso-ordem [ordem]="o" [entregas]="true" (pagamentos)="pagando.set(true)" /></section>
 
     <div class="abas" role="group" aria-label="Conteúdo da ordem">
       <button type="button" [attr.aria-pressed]="aba() === 'itens'" (click)="aba.set('itens')">Itens <span>{{ o.itens.length }}</span></button>
@@ -194,8 +194,12 @@
   }
 
   @if (linhaEntregando(); as l) {
-    <app-entregas [linha]="l" [ocupado]="ocupado()" (entregar)="entregar(l, $event)" (editar)="editarEntrega($event)"
+    <app-entregas [linha]="l" [faltaPagar]="faltaPagar()" [ocupado]="ocupado()" (lancar)="entregando.set(null); lancando.set({ linhaId: l.id })" (entregar)="entregar(l, $event)" (editar)="editarEntrega($event)"
       (excluir)="excluirEntrega(l, $event)" (fechou)="entregando.set(null)" />
+  }
+
+  @if (pagando()) {
+    <app-pagamentos [ordem]="o" (mudou)="ordem.set($event)" (fechou)="pagando.set(false)" />
   }
 
   @if (mudandoDatas()) {

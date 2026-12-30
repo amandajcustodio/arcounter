@@ -1,7 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { ReaisPipe } from '../comum/reais';
-import { LinhaOrdem, Ordem, ROTULO_STATUS, pecasDaLinha, resumir, temPecas } from '../modelos';
+import { LinhaOrdem, Ordem, ROTULO_SITUACAO, pecasDaLinha, resumir, temPecas } from '../modelos';
 
 /** A ordem em papel (ou PDF). Só aparece na impressão; o que muda na página está no fim de styles.css. */
 @Component({
@@ -12,7 +12,7 @@ import { LinhaOrdem, Ordem, ROTULO_STATUS, pecasDaLinha, resumir, temPecas } fro
       <div>
         <h1>Ordem {{ ordem().id }}</h1>
         @if (ordem().cliente; as c) { <p>Cliente: <strong>{{ c.nome }}</strong></p> }
-        <p>{{ rotulos[ordem().status] }} · Criada em {{ ordem().dataCriacao | date: 'dd/MM/yyyy' }} · Entrega em {{ ordem().dataPrevista | date: 'dd/MM/yyyy' }}</p>
+        <p>{{ rotulos[ordem().situacao] }} · Criada em {{ ordem().dataCriacao | date: 'dd/MM/yyyy' }} · Entrega em {{ ordem().dataPrevista | date: 'dd/MM/yyyy' }}</p>
       </div>
       <p class="valor">Total <strong>{{ resumo().valorTotal | reais }}</strong></p>
     </header>
@@ -110,7 +110,7 @@ export class FolhaOrdem {
   readonly materiais = input(true);
   /** Total de materiais da ordem, no fim. */
   readonly total = input(false);
-  protected readonly rotulos = ROTULO_STATUS;
+  protected readonly rotulos = ROTULO_SITUACAO;
   protected readonly resumo = computed(() => resumir(this.ordem()));
 
   protected readonly pecas = pecasDaLinha;

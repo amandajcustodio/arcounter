@@ -144,7 +144,7 @@ progress::-moz-progress-bar { background: var(--cor); }
 .pendente { --cor-status: var(--apagado) !important; }
 .cancelada { --cor-status: var(--borda-forte) !important; }
 .em_andamento { --cor-status: var(--ciano) !important; }
-.situacao.concluida, .status.concluida { --cor-status: var(--verde); }
+.situacao:is(.concluida, .entregue), .status.concluida { --cor-status: var(--verde); }
 .status { position: relative; width: 12rem; }
 .status::before { content: ''; position: absolute; z-index: 1; top: calc(50% - 0.3rem); left: 0.75rem; width: 0.6rem; height: 0.6rem; background: var(--cor-status); border-radius: 50%; pointer-events: none; }
 .status.status > .gatilho { padding-left: 1.75rem; }
@@ -204,7 +204,7 @@ dialog h3 { margin: 1.25rem 0 0.35rem; }
 /* Lista de ordens */
 .resultado { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
 .lista-ordens { display: grid; gap: 0.75rem; }
-.ordem { position: relative; display: grid; grid-template-columns: 12rem minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(9rem, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
+.ordem { position: relative; display: grid; grid-template-columns: 12rem minmax(0, 1.1fr) minmax(0, 2.6fr) minmax(9rem, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
 .ordem:hover { background: var(--painel-alto); }
 .ordem .nome-cliente { font-size: 1.15rem; }
 .ordem h2 a { color: inherit; text-decoration: none; }
@@ -213,11 +213,16 @@ dialog h3 { margin: 1.25rem 0 0.35rem; }
 .ordem .acoes { position: relative; flex-wrap: nowrap; }
 .fotos { display: flex; gap: 0.35rem; margin-bottom: 0.4rem; }
 .fotos app-foto-item { width: 2.75rem; }
-.ordem dl { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1rem; }
+.ordem dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem 1rem; }
 .ordem dt { color: var(--apagado); font-size: 0.95rem; }
 .ordem dd { margin: 0; font-weight: 600; }
 .ordem dd small { display: block; font-size: 0.95rem; font-weight: 400; color: var(--apagado); }
 .ordem dd.atrasada small { color: inherit; }
+.ordem .dinheiro dd { font: 600 1.35rem/1.25 var(--titulo); }
+.ordem .dinheiro dd small { font-family: 'Barlow', sans-serif; }
+.ordem .completo { color: var(--verde); }
+/* Entregue sem pagar, ou pago sem entregar. */
+.desencontro, .ordem dd small.desencontro { font-weight: 600; color: var(--amarelo); }
 .ordem-progresso p { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
 .comeco { display: grid; justify-items: center; gap: 1rem; padding-block: 3.5rem; color: var(--texto); }
 .comeco ol { padding-left: 1.25rem; text-align: left; list-style: decimal; color: var(--apagado); }
@@ -393,6 +398,10 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
 .aviso { padding: 0.75rem 1.25rem; font-weight: 600; color: #0b1f12; background: var(--verde); border-radius: var(--raio); box-shadow: var(--sombra); }
 .aviso.erro { color: #260a05; background: var(--vermelho); }
 
+@media (max-width: 1750px) {
+  .ordem { grid-template-columns: 12rem minmax(0, 1fr) minmax(0, 1.6fr) minmax(9rem, 1fr) auto; }
+  .ordem dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1080px) {
   .linha { grid-template-columns: 5.5rem minmax(0, 1fr) auto auto; }
   .linha > app-foto-item { grid-row: 1; }
@@ -402,7 +411,7 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .linha > .coluna + .coluna { grid-column: 3 / 5; }
   .ordem { grid-template-columns: 12rem minmax(0, 1fr) auto; }
   .ordem .acoes { grid-area: 1 / 3; }
-  .ordem dl { grid-column: 1 / 3; }
+  .ordem dl { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .ordem-progresso { grid-column: 1 / -1; }
 }
 @media (max-width: 900px) {
@@ -435,7 +444,7 @@ dialog header { position: sticky; z-index: 3; top: 0; display: flex; align-items
   .ordem-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
   .ordem-titulo .nome-cliente { flex: 1 0 100%; order: 1; }
   .ordem > * { grid-column: 1 / -1; }
-  .ordem dl { grid-column: 1 / -1; }
+  .ordem dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .linha { grid-template-columns: 4rem minmax(0, 1fr) auto; gap: 0.75rem 1rem; }
   .linha > .icones { grid-area: 1 / 3; }
   .cabecalho .total-ordem { width: 100%; padding: 0; text-align: left; }

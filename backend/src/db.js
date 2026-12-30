@@ -259,12 +259,22 @@ const MIGRACOES = {
   `,
   // Com um nick exibido: verdadeiro mostra "Nome - Nick"; falso, só o nick.
   '15-nome-e-nick-juntos': 'ALTER TABLE clientes ADD COLUMN nick_com_nome BOOLEAN NOT NULL DEFAULT FALSE;',
+  // O que o cliente já pagou da ordem, em centavos. Não depende das entregas: pode vir antes ou depois delas.
+  '16-pagamentos': `
+    CREATE TABLE pagamentos (
+      id       INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      ordem_id INTEGER NOT NULL REFERENCES ordens(id) ON DELETE CASCADE,
+      valor    BIGINT  NOT NULL CHECK (valor > 0),
+      data     TEXT    NOT NULL
+    );
+    CREATE INDEX idx_pagamentos_ordem ON pagamentos (ordem_id);
+  `,
 };
 
 /** Todas as tabelas de uma área. */
 const TABELAS = [
   'itens', 'valores_upgrades', 'catalogo', 'itens_importados', 'clientes', 'ordens', 'ordem_itens', 'entregas', 'contas',
-  'ordem_item_contas', 'historico', 'preferencias', 'fabricacoes', 'backups', 'migracoes',
+  'ordem_item_contas', 'historico', 'preferencias', 'fabricacoes', 'pagamentos', 'backups', 'migracoes',
 ];
 
 const nomeDaArea = (usuarioId) => {

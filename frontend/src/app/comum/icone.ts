@@ -25,6 +25,7 @@ const TRACOS = {
   backup: 'M4 5h16v4H4zM5 9v10h14V9M10 13h4',
   contas: 'M7 8h10a4 4 0 014 4v2a3 3 0 01-5.4 1.8L15 15H9l-.6.8A3 3 0 013 14v-2a4 4 0 014-4zM8 10.5v3M6.5 12h3M16 12h.01',
   acesso: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3M12 14.5v2',
+  pagamento: 'M3 6h18v12H3zM12 14.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM6 12h.01M18 12h.01',
   fechar: 'M6 6l12 12M18 6L6 18',
   sincronizar: 'M20 11a8 8 0 00-14-4L4 9M4 4v5h5M4 13a8 8 0 0014 4l2-2M20 20v-5h-5',
 };

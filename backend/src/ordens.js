@@ -15,6 +15,10 @@ const formatoDia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Pau
 const diaNoBrasil = (data) => formatoDia.format(new Date(data));
 const hoje = () => diaNoBrasil(Date.now());
 
+/** Centavos -> "R$ 150,50", para o histórico e os avisos. */
+const formatoReais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const emReais = (valor) => formatoReais.format(valor / 100).replace(/\s/g, ' ');
+
 /**
  * Status depois de uma mudança no andamento. Pausada, Cancelada e uma Concluída
  * escolhida à mão são decisões do usuário e não mudam sozinhas.
@@ -28,7 +32,7 @@ function proximoStatus({ status, manual }, completa, iniciada) {
 
 /** Carrega as ordens com os valores calculados. Sem id, traz todas. */
 async function carregarOrdens(consultar, id = null) {
-  const [ordens, linhas, entregas, guardados] = await Promise.all([
+  const [ordens, linhas, entregas, guardados, pagamentos] = await Promise.all([
     consultar(
       `SELECT o.id, o.data_criacao AS "dataCriacao", o.data_prevista AS "dataPrevista", o.status, o.status_manual AS "statusManual", o.observacoes,
               CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('id', c.id, 'nome', c.exibicao, 'nomes', jsonb_build_array(c.nome) || c.nicks) END AS cliente
@@ -57,14 +61,19 @@ async function carregarOrdens(consultar, id = null) {
        WHERE $1::int IS NULL OR oi.ordem_id = $1 ORDER BY lower(c.nome), c.id`,
       [id],
     ),
+    consultar(
+      `SELECT id, ordem_id AS "ordemId", valor::float8 AS valor, data FROM pagamentos
+       WHERE $1::int IS NULL OR ordem_id = $1 ORDER BY data DESC, id DESC`,
+      [id],
+    ),
   ]);
+  const pagamentosPorOrdem = Map.groupBy(pagamentos, (p) => p.ordemId);
   const entregasPorLinha = Map.groupBy(entregas, (e) => e.linhaId);
   const guardadosPorLinha = Map.groupBy(guardados, (g) => g.linhaId);
   const linhasPorOrdem = Map.groupBy(linhas, (l) => l.ordemId);
 
-  return ordens.map((ordem) => ({
-    ...ordem,
-    itens: (linhasPorOrdem.get(ordem.id) ?? []).map(({ ordemId, registro, partesFeitas, ...linha }) => {
+  return ordens.map((ordem) => {
+    const itens = (linhasPorOrdem.get(ordem.id) ?? []).map(({ ordemId, registro, partesFeitas, ...linha }) => {
       const feitos = lerFeitos({ ...linha, partesFeitas });
       const historico = (entregasPorLinha.get(linha.id) ?? []).map(({ linhaId, ...e }) => e);
       const entregue = historico.reduce((soma, e) => soma + e.quantidade, 0);
@@ -81,14 +90,24 @@ async function carregarOrdens(consultar, id = null) {
         valorUnitario,
         valorTotal: valorUnitario * linha.quantidade,
         valorConcluido: valorUnitario * linha.concluidos,
+        valorEntregue: valorUnitario * entregue,
         entregue,
         restante: linha.quantidade - entregue,
         entregas: historico,
         // O que está nas contas agora: o lançado em cada uma, menos o que saiu dela nas entregas.
         contas: (guardadosPorLinha.get(linha.id) ?? []).map(({ linhaId, ...c }) => c),
       };
-    }),
-  }));
+    });
+    const pagos = (pagamentosPorOrdem.get(ordem.id) ?? []).map(({ ordemId, ...p }) => p);
+    return {
+      ...ordem,
+      // O status, menos na concluída que já foi toda entregue: ela aparece como "entregue", e volta sozinha se uma entrega for excluída.
+      situacao: ordem.status === 'concluida' && itens.length && itens.every((l) => l.restante <= 0) ? 'entregue' : ordem.status,
+      itens,
+      pagamentos: pagos,
+      valorPago: pagos.reduce((soma, p) => soma + p.valor, 0),
+    };
+  });
 }
 
 /** Toda alteração devolve a ordem completa e recalculada, para a tela se atualizar na hora. */
@@ -528,35 +547,33 @@ function rotasOrdens(db) {
 
   /**
    * Tira a entrega da conta de onde ela saiu; o total lançado não muda. Negativo devolve.
-   * Sem conta, sai do que está avulso, e o que passar disso é lançado junto.
+   * Só sai o que já está completo, e sem conta, só o que está avulso.
    */
   const tirarDaConta = async (consultar, linha, contaId, quantidade) => {
-    if (contaId !== null) return mudarConta(consultar, linha, contaId, -quantidade);
-    const feitos = lerFeitos(linha);
-    const falta = quantidade - semConta(linha);
-    if (falta <= 0) return '';
-    if (feitos[ARMA] + falta > linha.quantidade) {
-      throw new ErroHttp(400, `Há ${linha.guardado} guardados nas contas. Escolha de qual conta a entrega vai sair.`);
+    const prontos = Math.max(0, linha.concluidos - linha.entregue);
+    if (quantidade > prontos) {
+      throw new ErroHttp(400, `Só dá para entregar o que já foi lançado por completo, e agora há ${prontos} de ${linha.nome}. Lance antes de entregar.`);
     }
-    feitos[ARMA] += falta;
-    await gravarFeitos(consultar, linha, feitos);
-    [linha.concluidos, linha.partesFeitas] = [paraGravar(feitos)[0], JSON.parse(paraGravar(feitos)[1])];
+    if (contaId !== null) return mudarConta(consultar, linha, contaId, -quantidade);
+    if (quantidade > semConta(linha)) {
+      throw new ErroHttp(400, `Há ${linha.guardado} guardados nas contas e ${semConta(linha)} sem conta. Escolha de qual conta a entrega vai sair.`);
+    }
     return '';
   };
 
-  /** O que foi entregue também conta como concluído. */
-  const acompanharEntrega = async (consultar, linha) => {
-    const [{ entregue }] = await consultar(
-      'SELECT COALESCE(SUM(quantidade), 0)::int AS entregue FROM entregas WHERE ordem_item_id = $1',
-      [linha.id],
-    );
-    const feitos = lerFeitos(linha);
-    for (const parte in feitos) feitos[parte] = Math.max(feitos[parte], entregue);
-    await gravarFeitos(consultar, linha, feitos);
-    await atualizarStatus(consultar, linha.ordemId, linha.ordem);
+  /** O que ainda falta pagar da ordem; negativo se foi pago a mais. */
+  const faltaPagar = async (consultar, ordemId) => {
+    const [ordem] = await carregarOrdens(consultar, ordemId);
+    return ordem.itens.reduce((soma, l) => soma + l.valorTotal, 0) - ordem.valorPago;
+  };
+
+  const registrarPagamento = async (consultar, ordemId, valor, detalhe = '') => {
+    await consultar('INSERT INTO pagamentos (ordem_id, valor, data) VALUES ($1, $2, $3)', [ordemId, valor, new Date().toISOString()]);
+    await registrar(consultar, ordemId, 'pagamento', `Pagamento de ${emReais(valor)}${detalhe}`);
   };
 
   // ---- Entregas (histórico) ----
+  /** Com "pago", dá baixa também no valor do que foi entregue, até o que ainda falta pagar da ordem. */
   rotas.post('/ordem-itens/:id/entregas', async (req, res) => {
     const quantidade = inteiro(req.body?.quantidade, 'a quantidade entregue', 1);
     const contaId = contaEscolhida(req.body.contaId);
@@ -575,7 +592,12 @@ function rotasOrdens(db) {
         contaId,
       ]);
       await registrar(consultar, linha.ordemId, 'entrega', `Entregou ${quantidade}x ${linha.nome}${conta && `, da conta ${conta}`}`, { linhaId: linha.id });
-      await acompanharEntrega(consultar, linha);
+      if (req.body.pago === true) {
+        const unitario = [...linha.attachments, ...linha.upgrades].reduce((soma, x) => soma + x.valor, linha.valorBase);
+        const valor = Math.min(unitario * quantidade, await faltaPagar(consultar, linha.ordemId));
+        if (valor > 0) await registrarPagamento(consultar, linha.ordemId, valor, `, junto com a entrega de ${quantidade}x ${linha.nome}`);
+      }
+      await atualizarStatus(consultar, linha.ordemId, linha.ordem);
       return linha.ordemId;
     });
     res.status(201).json(await buscarOrdem(ordemId));
@@ -607,7 +629,6 @@ function rotasOrdens(db) {
       if (mudou.length) {
         await registrar(consultar, linha.ordemId, 'entrega', `Corrigiu uma entrega de ${linha.nome}: ${mudou.join(', ')}`, { linhaId: linha.id });
       }
-      await acompanharEntrega(consultar, linha);
       return linha.ordemId;
     });
     res.json(await buscarOrdem(ordemId));
@@ -620,6 +641,63 @@ function rotasOrdens(db) {
       await consultar('DELETE FROM entregas WHERE id = $1', [entrega.id]);
       await registrar(consultar, linha.ordemId, 'entrega', `Excluiu uma entrega de ${entrega.quantidade}x ${linha.nome}`, { linhaId: linha.id });
       return linha.ordemId;
+    });
+    res.json(await buscarOrdem(ordemId));
+  });
+
+  // ---- Pagamentos ----
+  /** O valor é o que está sendo pago agora: uma parte ou tudo o que falta. */
+  const valorPago = (corpo) => {
+    const valor = centavos(corpo?.valor, 'o valor pago');
+    if (!valor) throw new ErroHttp(400, 'Informe um valor pago maior que zero.');
+    return valor;
+  };
+  const recusarExcesso = (valor, falta) => {
+    if (valor > falta) throw new ErroHttp(400, falta > 0 ? `Falta pagar só ${emReais(falta)} desta ordem.` : 'Não falta pagar nada desta ordem. Confira os preços dos itens.');
+  };
+
+  rotas.post('/ordens/:id/pagamentos', async (req, res) => {
+    const id = await existe(req.params.id);
+    const valor = valorPago(req.body);
+    await db.transacao(async (consultar) => {
+      await travarOrdem(consultar, id);
+      recusarExcesso(valor, await faltaPagar(consultar, id));
+      await registrarPagamento(consultar, id, valor);
+    });
+    res.status(201).json(await buscarOrdem(id));
+  });
+
+  /** Descobre a ordem do pagamento, trava a ordem e só então relê o pagamento. */
+  const travarPagamento = async (consultar, id) => {
+    const ler = () => consultar('SELECT id, ordem_id AS "ordemId", valor::float8 AS valor, data FROM pagamentos WHERE id = $1', [id]);
+    const [dono] = await ler();
+    if (dono) await travarOrdem(consultar, dono.ordemId);
+    const [pagamento] = dono ? await ler() : [];
+    if (!pagamento) throw new ErroHttp(404, 'Pagamento não encontrado.');
+    return pagamento;
+  };
+
+  rotas.put('/pagamentos/:id', async (req, res) => {
+    const valor = valorPago(req.body);
+    const data = momento(req.body.data, 'a data do pagamento');
+    const ordemId = await db.transacao(async (consultar) => {
+      const p = await travarPagamento(consultar, idDaRota(req.params.id));
+      // Só barra o aumento: se a ordem ficou mais barata, um pagamento a mais precisa poder diminuir.
+      if (valor > p.valor) recusarExcesso(valor, p.valor + (await faltaPagar(consultar, p.ordemId)));
+      await consultar('UPDATE pagamentos SET valor = $1, data = $2 WHERE id = $3', [valor, data, p.id]);
+      const mudou = [p.valor !== valor && `${emReais(p.valor)} → ${emReais(valor)}`, p.data !== data && 'data'].filter(Boolean);
+      if (mudou.length) await registrar(consultar, p.ordemId, 'pagamento', `Corrigiu um pagamento: ${mudou.join(', ')}`);
+      return p.ordemId;
+    });
+    res.json(await buscarOrdem(ordemId));
+  });
+
+  rotas.delete('/pagamentos/:id', async (req, res) => {
+    const ordemId = await db.transacao(async (consultar) => {
+      const p = await travarPagamento(consultar, idDaRota(req.params.id));
+      await consultar('DELETE FROM pagamentos WHERE id = $1', [p.id]);
+      await registrar(consultar, p.ordemId, 'pagamento', `Excluiu um pagamento de ${emReais(p.valor)}`);
+      return p.ordemId;
     });
     res.json(await buscarOrdem(ordemId));
   });

@@ -136,6 +136,7 @@ export interface LinhaOrdem {
   valorUnitario: number;
   valorTotal: number;
   valorConcluido: number;
+  valorEntregue: number;
   quantidade: number;
   /** Unidades completas: em uma arma, só as que têm todas as peças prontas. */
   concluidos: number;
@@ -174,6 +175,19 @@ export const ROTULO_STATUS: Record<Status, string> = {
   concluida: 'Concluída',
   cancelada: 'Cancelada',
 };
+
+/** O status como aparece nas telas: a concluída que já foi toda entregue vira "Entregue". Ninguém escolhe; quem calcula é o servidor. */
+export type Situacao = Status | 'entregue';
+/** "entregue" fica no fim para não trocar as cores do dashboard. */
+export const SITUACOES: Situacao[] = [...STATUS, 'entregue'];
+export const ROTULO_SITUACAO: Record<Situacao, string> = { ...ROTULO_STATUS, entregue: 'Entregue' };
+
+export interface Pagamento {
+  id: number;
+  valor: number;
+  /** Data e hora em ISO (UTC). */
+  data: string;
+}
 
 export interface SituacaoAcesso {
   /** Quem está com a sessão aberta. */
@@ -262,6 +276,10 @@ export interface Ordem {
   dataPrevista: string;
   status: Status;
   statusManual: boolean;
+  situacao: Situacao;
+  /** Do mais novo para o mais antigo. */
+  pagamentos: Pagamento[];
+  valorPago: number;
   observacoes: string;
   /** "nome" é como o cliente aparece no sistema; "nomes", o nome e todos os nicks, para a busca. */
   cliente: { id: number; nome: string; nomes: string[] } | null;
@@ -273,7 +291,7 @@ export interface Ordem {
 
 export interface Acontecimento {
   id: number;
-  tipo: 'lancamento' | 'edicao' | 'remocao' | 'fabricacao' | 'producao' | 'contas' | 'entrega' | 'status';
+  tipo: 'lancamento' | 'edicao' | 'remocao' | 'fabricacao' | 'producao' | 'contas' | 'entrega' | 'pagamento' | 'status';
   texto: string;
   /** Data e hora em ISO (UTC), ou só AAAA-MM-DD nos lançamentos anteriores ao histórico. */
   em: string;
@@ -327,6 +345,8 @@ export interface ResumoOrdem {
   valorTotal: number;
   valorConcluido: number;
   percentualValor: number;
+  valorEntregue: number;
+  valorPago: number;
   atrasada: boolean;
 }
 
@@ -347,11 +367,13 @@ export function resumir(ordem: Ordem): ResumoOrdem {
     valorTotal,
     valorConcluido,
     percentualValor: porcento(valorConcluido, valorTotal),
+    valorEntregue: somar((l) => l.valorEntregue),
+    valorPago: ordem.valorPago,
     atrasada: !['concluida', 'cancelada'].includes(ordem.status) && ordem.dataPrevista < diaLocal(),
   };
 }
 
-/** Compras de um cliente. Ordens canceladas ficam de fora; o sistema não registra pagamentos. */
+/** Compras de um cliente. Ordens canceladas ficam de fora. É o valor das ordens, não o que já foi pago. */
 export function somarCompras(ordens: Ordem[]) {
   const validas = ordens.filter((o) => o.status !== 'cancelada');
   const somar = (os: Ordem[]) => os.reduce((soma, o) => soma + resumir(o).valorTotal, 0);

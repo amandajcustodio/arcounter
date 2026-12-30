@@ -70,6 +70,8 @@ const criarOrdem = async (quantidade = 10) => {
   const { corpo } = await api('POST', '/ordens', { ...DATAS, itens: [{ itemId: item.id, quantidade }] });
   return { item, ordem: corpo, linha: corpo.itens[0] };
 };
+/** Só dá para entregar o que já foi lançado. */
+const lancarTudo = (linha, quantidade = linha.quantidade) => api('POST', `/ordem-itens/${linha.id}/lancamentos`, { quantidade });
 
 test('CRUD de itens, incluindo troca e remoção da foto', async () => {
   const dados = { nome: 'Ferro', categoria: 'Armas', nivel: 1, valorVenda: 500 };
@@ -106,6 +108,7 @@ test('recusa item inválido e arquivo que não é imagem', async () => {
 
 test('entrega parcial: de 10 armas, entregar 1 deixa 9, e fica no histórico', async () => {
   const { linha } = await criarOrdem(10);
+  await lancarTudo(linha);
   const { status, corpo } = await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 1 });
   assert.equal(status, 201);
   const [atual] = corpo.itens;
@@ -117,6 +120,12 @@ test('entrega parcial: de 10 armas, entregar 1 deixa 9, e fica no histórico', a
 test('não entrega mais do que falta', async () => {
   const { linha } = await criarOrdem(3);
   const rota = `/ordem-itens/${linha.id}/entregas`;
+  const semLancar = await api('POST', rota, { quantidade: 1 });
+  assert.equal(semLancar.status, 400);
+  assert.match(semLancar.corpo.erro, /Lance antes de entregar/);
+  await lancarTudo(linha, 2);
+  assert.equal((await api('POST', rota, { quantidade: 3 })).status, 400, 'só 2 foram lançados');
+  await lancarTudo(linha, 1);
   assert.equal((await api('POST', rota, { quantidade: 4 })).status, 400);
   assert.equal((await api('POST', rota, { quantidade: 0 })).status, 400);
   assert.equal((await api('POST', rota, { quantidade: 3 })).corpo.itens[0].restante, 0);
@@ -125,10 +134,13 @@ test('não entrega mais do que falta', async () => {
 
 test('editar e excluir entregas recalcula o que falta', async () => {
   const { linha } = await criarOrdem(10);
+  await lancarTudo(linha, 9);
   const { corpo } = await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 4 });
   const entrega = corpo.itens[0].entregas[0];
   const rota = `/entregas/${entrega.id}`;
 
+  assert.equal((await api('PUT', rota, { ...entrega, quantidade: 10 })).status, 400, 'só 9 foram lançados');
+  await lancarTudo(linha, 1);
   assert.equal((await api('PUT', rota, { ...entrega, quantidade: 10 })).corpo.itens[0].restante, 0);
   assert.equal((await api('PUT', rota, { ...entrega, quantidade: 11 })).status, 400);
   assert.equal((await api('PUT', rota, { quantidade: 2, data: 'ontem' })).status, 400);
@@ -151,7 +163,8 @@ test('ordem: edita datas, adiciona, altera e remove itens, e exclui', async () =
   assert.equal(repetido.corpo.itens.length, 3);
   await api('DELETE', `/ordem-itens/${repetido.corpo.itens[2].id}`);
 
-  await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 4 });
+  await lancarTudo(linha, 4);
+  assert.equal((await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 4 })).status, 201);
   assert.equal((await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 3 })).status, 400);
   assert.equal((await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 6 })).corpo.itens[0].restante, 2);
 
@@ -174,6 +187,7 @@ test('ordem com um item inválido não é gravada pela metade', async () => {
 
 test('entregas simultâneas não passam da quantidade pedida', async () => {
   const { linha, ordem } = await criarOrdem(3);
+  await lancarTudo(linha);
   const respostas = await Promise.all(
     Array.from({ length: 8 }, () => api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 1 })),
   );
@@ -310,7 +324,8 @@ test('dashboard: valor lançado, fabricado e entregue no período', async () => 
   await fabricar(3);
   assert.deepEqual([await ver('2026-01-06'), await ver(hoje)], [[0, 3, 0], [0, 0, 0]]);
 
-  // Entregar mais do que o fabricado também fabrica. 01:30 em UTC ainda é o dia anterior no Brasil.
+  // 01:30 em UTC ainda é o dia anterior no Brasil.
+  await fabricar(5);
   const { corpo } = await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 5 });
   assert.deepEqual(await ver(hoje), [0, 2, 5]);
   await api('PUT', `/entregas/${corpo.itens[0].entregas[0].id}`, { quantidade: 5, data: '2026-01-08T01:30:00.000Z' });
@@ -407,7 +422,10 @@ test('lançar em uma conta e entregar dela: o total lançado não diminui com as
   assert.equal((await lancar(1, lele, { tirar: true })).status, 201);
   assert.deepEqual(await estado(), [6, 0, 6, 0]);
 
-  // Sem conta: o que ainda não foi lançado é lançado junto, sem mexer no que está nas contas.
+  // Sem conta, só sai o que está avulso: nem o que não foi lançado, nem o que está nas contas.
+  assert.equal((await entregar(2)).status, 400);
+  await lancar(2);
+  assert.equal((await entregar(3)).status, 400);
   assert.equal((await entregar(2)).status, 201);
   assert.deepEqual(await estado(), [8, 2, 6, 0]);
   await lancar(2, lele);
@@ -486,4 +504,62 @@ test('histórico da ordem: registra o que acontece com os itens, do mais novo pa
     `Adicionou 10x ${nome} à ordem`,
   ]);
   assert.equal((await api('DELETE', `/ordens/${ordem.id}`)).status, 204);
+});
+
+test('pagamentos: parciais, até o total, com correção e exclusão', async () => {
+  const { ordem, linha } = await criarOrdem(10); // 10 x R$ 5,00
+  const rota = `/ordens/${ordem.id}/pagamentos`;
+  assert.deepEqual([ordem.valorPago, ordem.pagamentos], [0, []]);
+  for (const valor of [0, -1, 1.5, 'x', undefined, 5001]) assert.equal((await api('POST', rota, { valor })).status, 400, String(valor));
+
+  // Dá para pagar antes de lançar e de entregar, e isso não muda o status.
+  const { status, corpo } = await api('POST', rota, { valor: 2000 });
+  assert.deepEqual([status, corpo.valorPago, corpo.itens[0].valorEntregue, corpo.status], [201, 2000, 0, 'pendente']);
+  const [p] = corpo.pagamentos;
+  assert.equal((await api('POST', rota, { valor: 3001 })).status, 400);
+  assert.equal((await api('PUT', `/pagamentos/${p.id}`, { ...p, valor: 5001 })).status, 400);
+  assert.equal((await api('PUT', `/pagamentos/${p.id}`, { valor: 1000, data: 'ontem' })).status, 400);
+  assert.equal((await api('PUT', `/pagamentos/${p.id}`, { ...p, valor: 5000 })).corpo.valorPago, 5000);
+
+  // A ordem ficou mais barata: o pago a mais continua registrado e pode diminuir.
+  const barata = (await api('PUT', `/ordem-itens/${linha.id}`, { quantidade: 6 })).corpo;
+  assert.equal(barata.valorPago, 5000);
+  assert.equal((await api('PUT', `/pagamentos/${p.id}`, { ...p, valor: 4000 })).status, 200);
+  assert.equal((await api('PUT', `/pagamentos/${p.id}`, { ...p, valor: 4001 })).status, 400);
+
+  const final = (await api('DELETE', `/pagamentos/${p.id}`)).corpo;
+  assert.deepEqual([final.valorPago, final.pagamentos], [0, []]);
+  assert.equal((await api('DELETE', `/pagamentos/${p.id}`)).status, 404);
+  assert.deepEqual(final.historico.filter((h) => h.tipo === 'pagamento').map((h) => h.texto), [
+    'Excluiu um pagamento de R$ 40,00', 'Corrigiu um pagamento: R$ 50,00 → R$ 40,00', 'Corrigiu um pagamento: R$ 20,00 → R$ 50,00', 'Pagamento de R$ 20,00',
+  ]);
+
+  const simultaneos = await Promise.all(Array.from({ length: 5 }, () => api('POST', rota, { valor: 1500 })));
+  assert.equal(simultaneos.filter((r) => r.status === 201).length, 2, 'não passa dos R$ 30,00');
+  assert.equal((await api('DELETE', `/ordens/${ordem.id}`)).status, 204);
+  assert.equal((await (await areaDoUsuario(db)).consultar('SELECT * FROM pagamentos')).length, 0);
+});
+
+test('entregar dando baixa no pagamento, e a ordem concluída e entregue aparece como Entregue', async () => {
+  const { ordem, linha } = await criarOrdem(10);
+  const entregar = async (quantidade, pago) => (await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade, pago })).corpo;
+  const valores = (o) => [o.itens[0].valorEntregue, o.valorPago, o.status, o.situacao];
+
+  await lancarTudo(linha, 6);
+  assert.deepEqual(valores(await entregar(2, true)), [1000, 1000, 'em_andamento', 'em_andamento']);
+  assert.deepEqual(valores(await entregar(3)), [2500, 1000, 'em_andamento', 'em_andamento']);
+  const recusada = await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 5, pago: true });
+  assert.equal(recusada.status, 400);
+  assert.deepEqual(valores((await lancarTudo(linha, 4)).corpo), [2500, 1000, 'concluida', 'concluida'], 'recusada, não pagou nada');
+  await api('POST', `/ordens/${ordem.id}/pagamentos`, { valor: 3000 });
+  // Só falta pagar R$ 10,00, e a baixa para aí.
+  const toda = await entregar(5, true);
+  assert.deepEqual(valores(toda), [5000, 5000, 'concluida', 'entregue']);
+  assert.equal((await api('GET', '/ordens')).corpo[0].situacao, 'entregue');
+  const painel = (await api('GET', '/painel?inicio=2026-01-01&fim=2026-01-31')).corpo;
+  assert.deepEqual(painel.medidas.ordensQuantidade.status, [{ id: 'entregue', nome: 'entregue', total: 1 }]);
+
+  // Excluir a entrega tira de Entregue, e o pagamento continua.
+  const menos = (await api('DELETE', `/entregas/${toda.itens[0].entregas[0].id}`)).corpo;
+  assert.deepEqual(valores(menos), [2500, 5000, 'concluida', 'concluida']);
 });

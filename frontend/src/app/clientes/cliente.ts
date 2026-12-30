@@ -8,7 +8,7 @@ import { Icone } from '../comum/icone';
 import { Menu } from '../comum/menu';
 import { ReaisPipe } from '../comum/reais';
 import { FotoItem } from '../itens/foto-item';
-import { Cliente, Ordem, ROTULO_STATUS, outrosNomes, resumir, somarCompras } from '../modelos';
+import { Cliente, Ordem, ROTULO_SITUACAO, outrosNomes, resumir, somarCompras } from '../modelos';
 import { FormCliente } from './form-cliente';
 
 @Component({
@@ -72,7 +72,7 @@ import { FormCliente } from './form-cliente';
           <li class="cartao compra">
             <div class="ordem-titulo">
               <h3><a [routerLink]="['/ordens', o.id]">Ordem {{ o.id }}</a></h3>
-              <span class="situacao" [class]="o.status">{{ rotulos[o.status] }}</span>
+              <span class="situacao" [class]="o.situacao">{{ rotulos[o.situacao] }}</span>
               <p class="tipo">Criada em {{ o.dataCriacao | date: 'dd/MM/yyyy' }}</p>
             </div>
             <ul>
@@ -108,7 +108,7 @@ export class ClientePagina implements OnInit {
 
   /** Vem da rota /clientes/:id */
   readonly id = input.required<string>();
-  protected readonly rotulos = ROTULO_STATUS;
+  protected readonly rotulos = ROTULO_SITUACAO;
   protected readonly outrosNomes = outrosNomes;
   protected readonly cliente = signal<Cliente | null>(null);
   protected readonly ordens = signal<Ordem[]>([]);

@@ -7,17 +7,21 @@ import { Icone } from '../comum/icone';
 import { Menu } from '../comum/menu';
 import { ReaisPipe } from '../comum/reais';
 import { FotoItem } from '../itens/foto-item';
-import { LinhaOrdem, Ordem, ROTULO_STATUS, STATUS, Status, prazo, resumir } from '../modelos';
+import { LinhaOrdem, Ordem, ROTULO_SITUACAO, SITUACOES, Situacao, prazo, resumir } from '../modelos';
 import { Acompanhamento } from './acompanhamento';
+import { acerto } from './acerto';
 import { FiltroOrdens, contarFiltros, filtrarOrdens } from './filtro';
 import { FiltrosOrdens } from './filtros-ordens';
+import { Pagamentos } from './pagamentos';
 
 const TODAS = 'todas';
-const ABAS: Status[] = ['em_andamento', 'pendente', 'pausada', 'concluida', 'cancelada'];
+const ABAS: Situacao[] = ['em_andamento', 'pendente', 'pausada', 'concluida', 'entregue', 'cancelada'];
+/** Aparecem mesmo vazias. */
+const FIXAS: string[] = ['concluida', 'entregue'];
 
 @Component({
   selector: 'app-ordens',
-  imports: [RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Menu, Icone, Acompanhamento, FiltrosOrdens],
+  imports: [RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Menu, Icone, Acompanhamento, FiltrosOrdens, Pagamentos],
   template: `
     <div class="cabecalho">
       <h1>Ordens de serviço</h1>
@@ -44,7 +48,7 @@ const ABAS: Status[] = ['em_andamento', 'pendente', 'pausada', 'concluida', 'can
               <div class="ordem-titulo">
                 <h2><a [routerLink]="['/ordens', o.ordem.id]">Ordem {{ o.ordem.id }}</a></h2>
                 @if (o.ordem.cliente; as c) { <p class="nome-cliente">{{ c.nome }}</p> }
-                <span class="situacao" [class]="o.ordem.status">{{ rotulos[o.ordem.status] }}</span>
+                <span class="situacao" [class]="o.ordem.situacao">{{ rotulos[o.ordem.situacao] }}</span>
               </div>
               <div class="ordem-itens">
                 <div class="fotos">
@@ -58,6 +62,8 @@ const ABAS: Status[] = ['em_andamento', 'pendente', 'pausada', 'concluida', 'can
                   <dd [class.atrasada]="o.atrasada" [title]="'Criada em ' + (o.ordem.dataCriacao | date: 'dd/MM/yyyy')">{{ o.ordem.dataPrevista | date: 'dd/MM/yyyy' }}<small>{{ o.prazo }}</small></dd>
                 </div>
                 <div><dt>Valor</dt><dd>{{ o.valorTotal | reais }}<small>{{ o.valorConcluido | reais }} atingido</small></dd></div>
+                <div class="dinheiro"><dt>Entregue</dt><dd [class.completo]="o.valorTotal && o.valorEntregue === o.valorTotal">{{ o.valorEntregue | reais }}@if (o.acerto?.em === 'entregue') {<small class="desencontro">{{ o.acerto!.texto }}</small>}</dd></div>
+                <div class="dinheiro"><dt>Pago</dt><dd [class.completo]="o.valorTotal && o.valorPago >= o.valorTotal">{{ o.valorPago | reais }}@if (o.acerto?.em === 'pago') {<small class="desencontro">{{ o.acerto!.texto }}</small>}</dd></div>
               </dl>
               <div class="ordem-progresso">
                 <p><span>{{ o.concluidos | number }} de {{ o.total | number }} {{ o.total === 1 ? 'lançado' : 'lançados' }}</span><strong>{{ o.percentual }}%</strong></p>
@@ -69,6 +75,7 @@ const ABAS: Status[] = ['em_andamento', 'pendente', 'pausada', 'concluida', 'can
                 </button>
                 <app-menu [rotulo]="'Mais ações da ordem ' + o.ordem.id">
                   <a role="menuitem" [routerLink]="['/ordens', o.ordem.id]"><app-icone nome="editar" />Abrir e editar</a>
+                  <button type="button" role="menuitem" (click)="pagando.set(o.ordem)"><app-icone nome="pagamento" />Pagamentos</button>
                   <button type="button" role="menuitem" class="perigo" (click)="excluir(o.ordem)"><app-icone nome="excluir" />Excluir ordem</button>
                 </app-menu>
               </div>
@@ -98,6 +105,9 @@ const ABAS: Status[] = ['em_andamento', 'pendente', 'pausada', 'concluida', 'can
     @if (lancando(); as o) {
       <app-acompanhamento [ordem]="o" (fechou)="lancando.set(null)" (mudou)="atualizar($event)" />
     }
+    @if (pagando(); as o) {
+      <app-pagamentos [ordem]="o" (fechou)="pagando.set(null)" (mudou)="atualizar($event)" />
+    }
   `,
 })
 export class OrdensPagina {
@@ -107,10 +117,11 @@ export class OrdensPagina {
 
   /** Vem do endereço: /ordens?status=pendente. Sem ele, a tela abre na primeira aba. */
   readonly status = input<string>();
-  protected readonly rotulos = ROTULO_STATUS;
+  protected readonly rotulos = ROTULO_SITUACAO;
   protected readonly valorTodas = TODAS;
   protected readonly ordens = signal<Ordem[] | null>(null);
   protected readonly lancando = signal<Ordem | null>(null);
+  protected readonly pagando = signal<Ordem | null>(null);
   protected readonly filtro = inject(FiltroOrdens);
   protected readonly filtrando = computed(() => {
     const { visiveis, outros } = contarFiltros(this.filtro.atual());
@@ -120,17 +131,20 @@ export class OrdensPagina {
 
   protected readonly filtros = computed(() => {
     const ordens = this.filtradas();
-    const contar = (s: string) => ordens.filter((o) => o.status === s).length;
+    const contar = (s: string) => ordens.filter((o) => o.situacao === s).length;
     return [
-      ...ABAS.map((s) => ({ valor: s as string, nome: ROTULO_STATUS[s], total: contar(s) })).filter((f) => f.total || f.valor === this.atual()),
+      ...ABAS.map((s) => ({ valor: s as string, nome: s === 'entregue' ? 'Entregues' : ROTULO_SITUACAO[s], total: contar(s) })).filter((f) => f.total || FIXAS.includes(f.valor) || f.valor === this.atual()),
       { valor: TODAS, nome: 'Todas', total: ordens.length },
     ];
   });
-  protected readonly atual = computed(() => [TODAS, ...STATUS].find((s) => s === this.status()) ?? ABAS[0]);
+  protected readonly atual = computed(() => [TODAS, ...SITUACOES].find((s) => s === this.status()) ?? ABAS[0]);
   protected readonly cartoes = computed(() =>
     this.filtradas()
-      .filter((o) => this.atual() === TODAS || o.status === this.atual())
-      .map((ordem) => ({ ordem, prazo: prazo(ordem), aberta: !['concluida', 'cancelada'].includes(ordem.status), ...resumir(ordem) })),
+      .filter((o) => this.atual() === TODAS || o.situacao === this.atual())
+      .map((ordem) => {
+        const resumo = resumir(ordem);
+        return { ordem, prazo: prazo(ordem), aberta: !['concluida', 'cancelada'].includes(ordem.status), acerto: acerto(resumo), ...resumo };
+      }),
   );
 
   constructor() {
@@ -154,6 +168,7 @@ export class OrdensPagina {
 
   protected atualizar(nova: Ordem) {
     if (this.lancando()?.id === nova.id) this.lancando.set(nova);
+    if (this.pagando()?.id === nova.id) this.pagando.set(nova);
     this.ordens.update((ordens) => (ordens ?? []).map((o) => (o.id === nova.id ? nova : o)));
   }
 

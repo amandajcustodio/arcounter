@@ -93,15 +93,15 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
 - Uma ordem pode ter um cliente. Excluir o cliente não apaga as ordens dele; elas ficam sem cliente.
 - Um cliente pode ter vários nicks e aparecer pelo nome, por um deles ou pelos dois ("Nome - Nick"), em todo o sistema, inclusive nas ordens antigas e no PDF.
   A busca encontra por qualquer um.
-- O total comprado por um cliente soma as ordens dele, menos as canceladas. O sistema não registra pagamentos.
+- O total comprado por um cliente soma as ordens dele, menos as canceladas, pagas ou não.
 - O que foi fabricado é lançado em uma conta do jogo (ou sem conta, para informar depois). Um lançamento errado é desfeito na
   mesma janela, em "Tirar (corrigir)".
 - A entrega diz de qual conta o item saiu e diminui o que há nela, mas não o total lançado, que é o que conclui a ordem.
-  Corrigir ou excluir a entrega devolve para a mesma conta. Entregar sem conta o que não foi lançado também lança.
+  Corrigir ou excluir a entrega devolve para a mesma conta. Só dá para entregar o que já foi lançado; em uma arma, só as unidades com todas as peças.
 - A soma das contas não passa do que foi lançado e ainda não foi entregue (em uma arma, conta a arma, mesmo que faltem attachments).
   Excluir uma conta não mexe nas ordens, só tira o que estava guardado nela.
 - O histórico, no fim da página da ordem, registra o que acontece com os itens (adicionar, editar, remover, lançar, guardar e
-  entregar) e as mudanças de status. Do que aconteceu antes de
+  entregar), os pagamentos e as mudanças de status. Do que aconteceu antes de
   o histórico existir, aparecem só a entrada dos itens e as entregas.
 - Os filtros da lista de ordens valem até fechar a aba do navegador.
 - Um item oculto sai do catálogo e da escolha de itens, mas continua nas ordens e receitas em que já está.
@@ -112,7 +112,10 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
 - Os materiais de uma arma incluem os dos níveis anteriores. Itens feitos em lote, como munição, contam lotes inteiros.
 - A arma, cada amplificação (upgrade) e cada attachment podem ser lançados separados. A arma só conta como concluída, inclusive
   no valor atingido, quando todos estão prontos.
-- O que foi entregue conta como concluído. O contrário não: dá para concluir antes de entregar.
+- Dá para concluir uma ordem antes de entregar. Quando ela está Concluída e tudo foi entregue, passa a aparecer como "Entregue",
+  em uma aba própria e no dashboard; não é um status que se escolhe, e excluir uma entrega desfaz.
+- O pagamento é da ordem, em parte ou tudo, e não depende das entregas. Ao entregar, o sistema pergunta se também dá baixa no
+  valor entregue (até o que falta pagar). Não dá para registrar mais do que falta. Excluir a entrega não exclui o pagamento.
 - O status avança sozinho com a fabricação, menos quando a ordem está Pausada, Cancelada ou foi concluída à mão.
 - Ordens Concluídas e Canceladas guardam os nomes e as receitas de quando foram encerradas.
 - O dashboard é montado pelo usuário, em "Personalizar": linhas de 1 a 6 colunas, com blocos que mostram um dado como número,

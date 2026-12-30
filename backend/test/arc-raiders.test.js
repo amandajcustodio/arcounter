@@ -193,8 +193,10 @@ test('status automático respeita o que foi definido à mão', async () => {
   assert.equal((await api('PUT', `/ordem-itens/${linha}/concluidos`, { concluidos: 3 })).status, 400);
 });
 
-test('entrega conta como concluído, e o que foi entregue não pode ser desmarcado', async () => {
+test('só se entrega o que foi concluído, e o que foi entregue não pode ser desmarcado', async () => {
   const { itens: [linha] } = await novaOrdem([{ itemId: id('Wires'), quantidade: 3 }]);
+  await recusa(api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 2 }), /Lance antes de entregar/);
+  await api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos: 2 });
   const entregue = (await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 2 })).corpo;
   assert.deepEqual([entregue.itens[0].concluidos, entregue.status], [2, 'em_andamento']);
   await recusa(api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos: 1 }), /entregues 2/);
@@ -501,7 +503,9 @@ test('arma e attachments são concluídos separados, e a unidade só fica pronta
   await recusa(api('PUT', `/ordem-itens/${linhaId}/concluidos`, { concluidos: 3, parte: 'arma' }), /pedidos 2/);
   await recusa(api('PUT', `/ordem-itens/${linhaId}`, { quantidade: 1 }), /concluídos 2/);
 
-  // Entregar conta como tudo feito nas unidades entregues, e nenhuma peça volta abaixo disso.
+  // Sem todas as peças, a arma não sai; entregue, nenhuma peça volta abaixo disso.
+  await recusa(api('POST', `/ordem-itens/${linhaId}/entregas`, { quantidade: 1 }), /agora há 0/);
+  await marcar(1, b);
   ordem = (await api('POST', `/ordem-itens/${linhaId}/entregas`, { quantidade: 1 })).corpo;
   assert.deepEqual(estado(), [2, 2, 1, 1, 'em_andamento']);
   await recusa(api('PUT', `/ordem-itens/${linhaId}/concluidos`, { concluidos: 0, parte: b }), /entregues 1/);

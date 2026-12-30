@@ -9,14 +9,14 @@ import { Guardar } from '../contas/guardar';
 import { Icone } from '../comum/icone';
 import { Janela } from '../comum/janela';
 import { Menu } from '../comum/menu';
-import { ReaisPipe } from '../comum/reais';
+import { ReaisPipe, reais } from '../comum/reais';
 import { Opcao, Seletor } from '../comum/seletor';
 import { Cadastro } from '../itens/cadastro';
 import { FotoItem } from '../itens/foto-item';
 import { Partes } from '../itens/partes';
 import { Entrada } from '../itens/vitrine';
 import {
-  Entrega, Item, LinhaOrdem, NovaLinha, Ordem, ROTULO_SLOT, ROTULO_STATUS, STATUS, Status, pecasDaLinha, prazo, resumir, semConta, temPecas,
+  Entrega, Item, LinhaOrdem, NovaLinha, Ordem, ROTULO_SITUACAO, ROTULO_SLOT, ROTULO_STATUS, STATUS, Status, pecasDaLinha, prazo, resumir, semConta, temPecas,
 } from '../modelos';
 import { Entregas } from './entregas';
 import { EscolherItem } from './escolher-item';
@@ -26,6 +26,7 @@ import { HistoricoOrdem } from './historico-ordem';
 import { Lancados } from './lancados';
 import { Lancar } from './lancar';
 import { MateriaisOrdem } from './materiais-ordem';
+import { Pagamentos } from './pagamentos';
 import { Pecas } from './pecas';
 import { ProgressoOrdem } from './progresso-ordem';
 
@@ -33,7 +34,7 @@ import { ProgressoOrdem } from './progresso-ordem';
   selector: 'app-ordem',
   imports: [
     RouterLink, DatePipe, DecimalPipe, ReaisPipe, FotoItem, Partes, Janela, Seletor, FormLinha, ProgressoOrdem, Lancados, Lancar, Pecas, FolhaOrdem,
-    Icone, Menu, CampoCliente, Guardar, Entregas, EscolherItem, MateriaisOrdem, HistoricoOrdem,
+    Icone, Menu, CampoCliente, Guardar, Entregas, Pagamentos, EscolherItem, MateriaisOrdem, HistoricoOrdem,
   ],
   templateUrl: './ordem.html',
 })
@@ -51,7 +52,10 @@ export class OrdemPagina implements OnInit {
   protected readonly prazo = prazo;
   protected readonly semConta = semConta;
   protected readonly temPecas = temPecas;
-  protected readonly opcoesStatus: Opcao<Status>[] = STATUS.map((s) => ({ valor: s, rotulo: ROTULO_STATUS[s] }));
+  protected readonly opcoesStatus = computed<Opcao<Status>[]>(() => {
+    const entregue = this.ordem()?.situacao === 'entregue';
+    return STATUS.map((s) => ({ valor: s, rotulo: entregue && s === 'concluida' ? ROTULO_SITUACAO.entregue : ROTULO_STATUS[s] }));
+  });
 
   protected readonly ordem = signal<Ordem | null>(null);
   protected readonly criacao = signal('');
@@ -62,6 +66,7 @@ export class OrdemPagina implements OnInit {
   protected readonly escolhendo = signal(false);
   protected readonly configurando = signal<Entrada | null>(null);
   protected readonly entregando = signal<number | null>(null);
+  protected readonly pagando = signal(false);
   protected readonly lancando = signal<{ linhaId: number; parte?: string | number } | null>(null);
   protected readonly guardando = signal<number | null>(null);
   protected readonly linhaEmEdicao = signal<LinhaOrdem | null>(null);
@@ -76,6 +81,7 @@ export class OrdemPagina implements OnInit {
     const ordem = this.ordem();
     return ordem && resumir(ordem);
   });
+  protected readonly faltaPagar = computed(() => (this.resumo()?.valorTotal ?? 0) - (this.resumo()?.valorPago ?? 0));
   /** Tudo pronto, mas o status foi definido à mão e não mudou sozinho. */
   protected readonly podeConcluir = computed(() => {
     const [ordem, resumo] = [this.ordem(), this.resumo()];
@@ -197,9 +203,10 @@ export class OrdemPagina implements OnInit {
     }
   }
 
-  protected async entregar(linha: LinhaOrdem, { quantidade, contaId }: { quantidade: number; contaId: number | null }) {
+  protected async entregar(linha: LinhaOrdem, { valorPago, ...dados }: { quantidade: number; contaId: number | null; valorPago: number }) {
     if (this.ocupado()) return;
-    await this.aplicar(this.api.entregar(linha.id, quantidade, contaId), `Entrega registrada: ${quantidade}x ${linha.nome}.`);
+    const pagamento = valorPago ? ` Pagamento: ${reais(valorPago)}.` : '';
+    await this.aplicar(this.api.entregar(linha.id, { ...dados, pago: valorPago > 0 }), `Entrega registrada: ${dados.quantidade}x ${linha.nome}.${pagamento}`);
   }
 
   protected async editarEntrega({ entrega, quantidade, data }: { entrega: Entrega; quantidade: number; data: string }) {
@@ -209,7 +216,7 @@ export class OrdemPagina implements OnInit {
   protected async excluirEntrega(linha: LinhaOrdem, entrega: Entrega) {
     const sim = await this.avisos.confirmar(
       'Excluir esta entrega?',
-      `O que ainda falta entregar de ${linha.nome} aumenta em ${entrega.quantidade}.`,
+      `O que ainda falta entregar de ${linha.nome} aumenta em ${entrega.quantidade}.${this.ordem()?.valorPago ? ' Os pagamentos registrados continuam.' : ''}`,
     );
     if (sim) await this.aplicar(this.api.excluirEntrega(entrega.id), 'Entrega excluída.');
   }

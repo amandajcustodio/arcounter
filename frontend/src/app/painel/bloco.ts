@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { reais } from '../comum/reais';
-import { Bloco, MedidaPainel, Painel, ROTULO_STATUS, STATUS, Status, porcento } from '../modelos';
+import { Bloco, MedidaPainel, Painel, ROTULO_SITUACAO, SITUACOES, Situacao, porcento } from '../modelos';
 import { DADOS, tituloDe } from './arranjo';
 import { Colunas } from './colunas';
 import { Agrupamento, agrupar } from './periodos';
@@ -10,7 +10,7 @@ import { Rosca } from './rosca';
 /** Validadas para daltonismo sobre o fundo dos cartões. */
 const CORES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b'];
 const COR_OUTROS = '#6f7b8d';
-/** Quantas partes cabem antes de juntar o resto em "Outros". Na tabela, cabem todas. */
+/** Quantas partes cabem antes de juntar o resto em "Outros". Na tabela e nos status, cabem todas. */
 const LIMITE: Record<string, number> = { rosca: 5, barras: 8 };
 
 const numero = (n: number) => n.toLocaleString('pt-BR');
@@ -146,11 +146,11 @@ export class BlocoPainel {
     const { por, ordem, tipo } = this.bloco();
     const grupos = this.medida()[por as 'status' | 'cliente' | 'item'];
     // A cor é do status ou, nos outros, da posição por tamanho; mudar a ordem na tela não troca a cor de ninguém.
-    let lista: { id: string; nome: string; total: number; cor: string; status?: Status }[] =
+    let lista: { id: string; nome: string; total: number; cor: string; status?: Situacao }[] =
       por === 'status'
-        ? STATUS.map((id, i) => ({ id, nome: ROTULO_STATUS[id], total: grupos.find((g) => g.id === id)?.total ?? 0, cor: CORES[i], status: id }))
+        ? SITUACOES.map((id, i) => ({ id, nome: ROTULO_SITUACAO[id], total: grupos.find((g) => g.id === id)?.total ?? 0, cor: CORES[i] ?? COR_OUTROS, status: id }))
         : grupos.map((g, i) => ({ ...g, cor: CORES[i] ?? COR_OUTROS }));
-    const limite = LIMITE[tipo] ?? Infinity;
+    const limite = por === 'status' ? Infinity : (LIMITE[tipo] ?? Infinity);
     const resto = lista.length > limite ? lista.slice(limite) : [];
     if (resto.length) lista = lista.slice(0, limite);
     if (ordem === 'maiores') lista.sort((a, b) => b.total - a.total);
