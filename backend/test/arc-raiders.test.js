@@ -179,7 +179,7 @@ test('status automático respeita o que foi definido à mão', async () => {
   const concluir = async (n) => (await api('PUT', `/ordem-itens/${linha}/concluidos`, { concluidos: n })).corpo.status;
   const definir = (status) => api('PUT', `/ordens/${ordem.id}/status`, { status });
 
-  assert.equal(ordem.status, 'pendente');
+  assert.equal(ordem.status, 'em_andamento', 'a ordem nova já começa em andamento');
   assert.equal(await concluir(1), 'em_andamento');
   assert.equal(await concluir(2), 'concluida');
   assert.equal(await concluir(1), 'em_andamento');
@@ -481,7 +481,7 @@ test('arma e attachments são concluídos separados, e a unidade só fica pronta
     return [l.itemConcluidos, ...l.attachments.map((a) => a.concluidos), l.concluidos, ordem.status];
   };
   const falta = () => ordem.materiais.reduce((s, m) => s + m.restante, 0);
-  assert.deepEqual(estado(), [0, 0, 0, 0, 'pendente']);
+  assert.deepEqual(estado(), [0, 0, 0, 0, 'em_andamento']);
   const tudo = falta();
 
   await marcar(2, 'arma');

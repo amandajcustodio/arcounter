@@ -473,7 +473,7 @@ test('histórico da ordem: registra o que acontece com os itens, do mais novo pa
   // Cliques seguidos viram uma linha só, e desfazer não deixa rastro.
   for (const n of [1, 2, 3]) await fabricar(n);
   const fabricou = `Fabricados de ${nome}: 0 → 3, de 10`;
-  assert.deepEqual((await textos()).toSorted(), [fabricou, `Adicionou 10x ${nome} à ordem`, 'Status: Pendente → Em andamento'].toSorted());
+  assert.deepEqual((await textos()).toSorted(), [fabricou, `Adicionou 10x ${nome} à ordem`].toSorted());
   await fabricar(0);
   assert.ok(!(await textos()).some((t) => t.startsWith('Fabricados')));
   await fabricar(3);
@@ -514,7 +514,7 @@ test('pagamentos: parciais, até o total, com correção e exclusão', async () 
 
   // Dá para pagar antes de lançar e de entregar, e isso não muda o status.
   const { status, corpo } = await api('POST', rota, { valor: 2000 });
-  assert.deepEqual([status, corpo.valorPago, corpo.itens[0].valorEntregue, corpo.status], [201, 2000, 0, 'pendente']);
+  assert.deepEqual([status, corpo.valorPago, corpo.itens[0].valorEntregue, corpo.status], [201, 2000, 0, 'em_andamento']);
   const [p] = corpo.pagamentos;
   assert.equal((await api('POST', rota, { valor: 3001 })).status, 400);
   assert.equal((await api('PUT', `/pagamentos/${p.id}`, { ...p, valor: 5001 })).status, 400);

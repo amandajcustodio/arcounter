@@ -116,6 +116,7 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
   em uma aba própria e no dashboard; não é um status que se escolhe, e excluir uma entrega desfaz.
 - O pagamento é da ordem, em parte ou tudo, e não depende das entregas. Ao entregar, o sistema pergunta se também dá baixa no
   valor entregue (até o que falta pagar). Não dá para registrar mais do que falta. Excluir a entrega não exclui o pagamento.
+- A ordem nova começa Em andamento; Pendente só quando se escolhe.
 - O status avança sozinho com a fabricação, menos quando a ordem está Pausada, Cancelada ou foi concluída à mão.
 - Ordens Concluídas e Canceladas guardam os nomes e as receitas de quando foram encerradas.
 - O dashboard é montado pelo usuário, em "Personalizar": linhas de 1 a 6 colunas, com blocos que mostram um dado como número,

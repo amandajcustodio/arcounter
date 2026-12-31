@@ -203,6 +203,12 @@ dialog h3 { margin: 1.25rem 0 0.35rem; }
 
 /* Lista de ordens */
 .resultado { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.totais { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 3rem; margin-bottom: 0.75rem; border: 1px solid var(--borda-forte); }
+.totais > p strong { font: 600 1.35rem/1.25 var(--titulo); }
+.totais small { display: block; font-size: 0.95rem; color: var(--apagado); }
+.totais dl { display: flex; flex-wrap: wrap; gap: 0.75rem 3rem; }
+.totais dt { color: var(--apagado); }
+.totais dd { margin: 0; font: 600 1.75rem/1.15 var(--titulo); }
 .lista-ordens { display: grid; gap: 0.75rem; }
 .ordem { position: relative; display: grid; grid-template-columns: 12rem minmax(0, 1.1fr) minmax(0, 2.6fr) minmax(9rem, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
 .ordem:hover { background: var(--painel-alto); }
@@ -292,7 +298,8 @@ dialog .vitrine button { background: var(--painel-alto); }
 .lembrete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1rem; padding: 0.75rem 1.25rem; border: 1px solid var(--verde); border-radius: 12px; }
 .linhas { display: grid; gap: 0.75rem; }
 .linhas > .cartao { padding-bottom: 0.75rem; }
-.linha { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 17.5rem 8.5rem 7rem auto; align-items: center; gap: 1rem 1.5rem; }
+/* O nome não estica: em tela larga, os botões continuam perto dele e a sobra vai para o preço. */
+.linha { display: grid; grid-template-columns: 5.5rem minmax(0, 28rem) 17.5rem 8.5rem minmax(7rem, 1fr) auto; align-items: center; gap: 1rem 1.5rem; }
 .linha h2 { font-size: 1.35rem; }
 .etiqueta { display: inline-block; margin: 0.3rem 0.3rem 0 0; padding: 0.05rem 0.5rem; font-size: 0.95rem; background: var(--realce); border-radius: 4px; }
 .etiqueta.upgrade { box-shadow: inset 0 0 0 1px var(--ciano); }
@@ -316,7 +323,7 @@ dialog .vitrine button { background: var(--painel-alto); }
 /* Lançamentos e entregas */
 .fabricar { padding: 1rem 0; border-top: 1px solid var(--borda); }
 .fabricar:first-child { border: 0; padding-top: 0; }
-.principal { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem 1rem; }
+.principal { display: grid; grid-template-columns: 3.5rem minmax(0, 22rem) auto; justify-content: start; align-items: center; gap: 0.75rem 1rem; }
 .principal h3 { margin: 0; }
 .legenda { margin: 0.75rem 0 0.4rem; }
 .subitens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: 0.35rem 1.5rem; }

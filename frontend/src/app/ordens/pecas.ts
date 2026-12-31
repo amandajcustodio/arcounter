@@ -24,7 +24,7 @@ import { Lancados } from './lancados';
             <span class="tipo">{{ p.rotulo }}</span>
             <strong>{{ p.nome }}</strong>
           </div>
-          <app-lancados [nome]="p.nome" [feitos]="p.feitos" [quantidade]="linha().quantidade" [podeLancar]="linha().entregue < linha().quantidade" (lancar)="lancar.emit(p.parte)" />
+          <app-lancados [botaoAntes]="true" [nome]="p.nome" [feitos]="p.feitos" [quantidade]="linha().quantidade" [podeLancar]="linha().entregue < linha().quantidade" (lancar)="lancar.emit(p.parte)" />
         </li>
       }
     </ul>
@@ -35,10 +35,17 @@ import { Lancados } from './lancados';
     .resumo-pecas { display: flex; flex-wrap: wrap; gap: 0 0.75rem; padding-bottom: 0.5rem; }
     .resumo-pecas strong { color: var(--amarelo); }
     .resumo-pecas.completa strong { color: var(--verde); }
-    li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.4rem 0 0.4rem 0.75rem; border-left: 3px solid var(--borda-forte); }
+    /* A coluna dos nomes tem a largura do maior deles: os botões ficam alinhados e logo ao lado do texto. */
+    ul { display: grid; grid-template-columns: fit-content(26rem) auto; justify-content: start; }
+    li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 0.25rem 1.5rem; padding: 0.4rem 0 0.4rem 0.75rem; border-left: 3px solid var(--borda-forte); }
     li.peca { margin-left: 1.5rem; }
     li.pronta { border-color: var(--verde); }
     li .tipo { display: block; }
+    li strong { overflow-wrap: anywhere; }
+    @media (max-width: 640px) {
+      ul { grid-template-columns: minmax(0, 1fr); }
+      li.peca { margin-left: 0.75rem; }
+    }
     ul + .tipo { margin-top: 0.5rem; }
   `,
 })

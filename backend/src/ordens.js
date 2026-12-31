@@ -26,7 +26,7 @@ const emReais = (valor) => formatoReais.format(valor / 100).replace(/\s/g, ' ');
 function proximoStatus({ status, manual }, completa, iniciada) {
   if (status === 'pausada' || status === 'cancelada' || (status === 'concluida' && manual)) return status;
   if (completa) return 'concluida';
-  if (status === 'concluida') return iniciada ? 'em_andamento' : 'pendente';
+  if (status === 'concluida') return 'em_andamento';
   return status === 'pendente' && iniciada ? 'em_andamento' : status;
 }
 
@@ -274,7 +274,7 @@ function rotasOrdens(db) {
     if (itens.length > 500) throw new ErroHttp(400, 'Uma ordem pode ter no máximo 500 linhas de itens.');
     const id = await db.transacao(async (consultar) => {
       const [ordem] = await consultar(
-        'INSERT INTO ordens (data_criacao, data_prevista, cliente_id, observacoes) VALUES ($1, $2, $3, $4) RETURNING id',
+        "INSERT INTO ordens (data_criacao, data_prevista, cliente_id, observacoes, status) VALUES ($1, $2, $3, $4, 'em_andamento') RETURNING id",
         [...datas, await validarCliente(consultar, req.body.clienteId), observacoes],
       );
       for (const item of itens) await inserirLinha(consultar, ordem.id, item, datas[0]);

@@ -33,7 +33,7 @@ import { ProgressoOrdem } from './progresso-ordem';
                   @if (extras(l); as e) { <p class="tipo">{{ e }}</p> }
                 </div>
                 @if (!temPecas(l)) {
-                  <app-lancados [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [podeLancar]="l.entregue < l.quantidade" (lancar)="lancando.set({ linhaId: l.id })" />
+                  <app-lancados [botaoAntes]="true" [nome]="l.nome" [feitos]="l.concluidos" [quantidade]="l.quantidade" [podeLancar]="l.entregue < l.quantidade" (lancar)="lancando.set({ linhaId: l.id })" />
                 }
               </div>
               @if (temPecas(l)) {

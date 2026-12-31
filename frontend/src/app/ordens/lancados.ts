@@ -6,6 +6,7 @@ import { Icone } from '../comum/icone';
 @Component({
   selector: 'app-lancados',
   imports: [DecimalPipe, Icone],
+  host: { '[class.botao-antes]': 'botaoAntes()' },
   template: `
     <div>
       <p><strong>{{ feitos() | number }}</strong> de {{ quantidade() | number }}</p>
@@ -19,7 +20,9 @@ import { Icone } from '../comum/icone';
   `,
   styles: `
     :host { display: flex; align-items: center; gap: 1rem; }
+    :host(.botao-antes) .botao { order: -1; min-width: 7.5rem; }
     div { flex: 1; min-width: 6.5rem; }
+    :host(.botao-antes) div { min-width: 4rem; max-width: 12rem; }
     p { margin-bottom: 0.3rem; color: var(--apagado); white-space: nowrap; }
     strong { font: 600 1.75rem/1 var(--titulo); color: var(--texto); }
   `,
@@ -29,6 +32,8 @@ export class Lancados {
   readonly feitos = input.required<number>();
   readonly quantidade = input.required<number>();
   readonly podeLancar = input(true);
+  /** Põe o botão antes do total, junto do nome que vem à esquerda. */
+  readonly botaoAntes = input(false);
   readonly lancar = output<void>();
   protected readonly completo = computed(() => this.feitos() >= this.quantidade());
 }

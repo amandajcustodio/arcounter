@@ -42,6 +42,16 @@ const FIXAS: string[] = ['concluida', 'entregue'];
             <button type="button" [attr.aria-pressed]="f.valor === atual()" (click)="filtrar(f.valor)">{{ f.nome }} <span>{{ f.total | number }}</span></button>
           }
         </div>
+        @if (cartoes().length) {
+          <section class="cartao totais" aria-label="Totais das ordens desta aba">
+            <p><strong>{{ totais().ordens | number }} {{ totais().ordens === 1 ? 'ordem' : 'ordens' }}</strong>@if (totais().semCanceladas) {<small>sem contar as canceladas</small>}</p>
+            <dl>
+              <div><dt>Valor total</dt><dd>{{ totais().valor | reais }}</dd></div>
+              <div><dt>Total entregue</dt><dd>{{ totais().entregue | reais }}</dd></div>
+              <div><dt>Total pago</dt><dd>{{ totais().pago | reais }}</dd></div>
+            </dl>
+          </section>
+        }
         <ul class="lista-ordens">
           @for (o of cartoes(); track o.ordem.id) {
             <li class="cartao ordem">
@@ -146,6 +156,20 @@ export class OrdensPagina {
         return { ordem, prazo: prazo(ordem), aberta: !['concluida', 'cancelada'].includes(ordem.status), acerto: acerto(resumo), ...resumo };
       }),
   );
+
+  /** Soma do que está na lista. Em "Todas", as canceladas ficam de fora, como no dashboard. */
+  protected readonly totais = computed(() => {
+    const todos = this.cartoes();
+    const contados = this.atual() === TODAS ? todos.filter((o) => o.ordem.status !== 'cancelada') : todos;
+    const somar = (fn: (o: (typeof todos)[number]) => number) => contados.reduce((soma, o) => soma + fn(o), 0);
+    return {
+      ordens: contados.length,
+      semCanceladas: contados.length < todos.length,
+      valor: somar((o) => o.valorTotal),
+      entregue: somar((o) => o.valorEntregue),
+      pago: somar((o) => o.valorPago),
+    };
+  });
 
   constructor() {
     this.carregar();
