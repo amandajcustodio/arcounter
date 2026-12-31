@@ -98,7 +98,7 @@ test('CRUD de itens, incluindo troca e remoção da foto', async () => {
 
 test('recusa item inválido e arquivo que não é imagem', async () => {
   const ok = { nome: 'X', categoria: 'Armas', nivel: 1, valorVenda: 1 };
-  for (const ruim of [{ nome: ' ' }, { categoria: '' }, { valorVenda: '' }, { valorVenda: -1 }, { valorVenda: 1.5 }]) {
+  for (const ruim of [{ nome: ' ' }, { categoria: '' }, { valorVenda: '' }, { valorVenda: -1 }, { valorVenda: 1.555 }]) {
     assert.equal((await api('POST', '/itens', formItem({ ...ok, ...ruim }))).status, 400, JSON.stringify(ruim));
   }
   assert.equal((await api('POST', '/itens', formItem(ok, '<html>', 'text/html'))).status, 400);
@@ -510,7 +510,7 @@ test('pagamentos: parciais, até o total, com correção e exclusão', async () 
   const { ordem, linha } = await criarOrdem(10); // 10 x R$ 5,00
   const rota = `/ordens/${ordem.id}/pagamentos`;
   assert.deepEqual([ordem.valorPago, ordem.pagamentos], [0, []]);
-  for (const valor of [0, -1, 1.5, 'x', undefined, 5001]) assert.equal((await api('POST', rota, { valor })).status, 400, String(valor));
+  for (const valor of [0, -1, 1.555, 'x', undefined, 5001]) assert.equal((await api('POST', rota, { valor })).status, 400, String(valor));
 
   // Dá para pagar antes de lançar e de entregar, e isso não muda o status.
   const { status, corpo } = await api('POST', rota, { valor: 2000 });
@@ -538,6 +538,38 @@ test('pagamentos: parciais, até o total, com correção e exclusão', async () 
   assert.equal(simultaneos.filter((r) => r.status === 201).length, 2, 'não passa dos R$ 30,00');
   assert.equal((await api('DELETE', `/ordens/${ordem.id}`)).status, 204);
   assert.equal((await (await areaDoUsuario(db)).consultar('SELECT * FROM pagamentos')).length, 0);
+});
+
+test('valores com mais de 2 casas: preço, totais, pagamentos e dashboard, sem arredondar', async () => {
+  const { corpo: item } = await api('POST', '/itens', { nome: 'Módulos de Êxodo', categoria: 'Itens', valorVenda: 41.6 });
+  assert.equal(item.valorVenda, 41.6);
+  assert.equal((await api('PUT', `/itens/${item.id}`, { valorVenda: 41.625 })).status, 400);
+  const novaOrdem = async () => {
+    const itens = [{ itemId: item.id, quantidade: 3 }];
+    const { corpo } = await api('POST', '/ordens', { dataCriacao: '2031-07-01', dataPrevista: '2031-07-10', itens });
+    return corpo;
+  };
+  const ordem = await novaOrdem();
+  const [linha] = ordem.itens;
+  assert.deepEqual([linha.valorBase, linha.valorUnitario, linha.valorTotal], [41.6, 41.6, 124.8]);
+  await api('PUT', `/ordem-itens/${linha.id}/concluidos`, { concluidos: 3 });
+  let atual;
+  for (const esperado of [41.6, 83.2, 124.8]) {
+    atual = (await api('POST', `/ordem-itens/${linha.id}/entregas`, { quantidade: 1, pago: true })).corpo;
+    assert.deepEqual([atual.itens[0].valorEntregue, atual.valorPago], [esperado, esperado]);
+  }
+  assert.equal(atual.situacao, 'entregue');
+  assert.ok(atual.historico.some((h) => h.texto.startsWith('Pagamento de R$ 0,416,')));
+
+  // R$ 1,248: dá para pagar uma parte com mais casas, o centavo cheio do que falta, e nada além disso.
+  const outra = await novaOrdem();
+  const pagar = (valor) => api('POST', `/ordens/${outra.id}/pagamentos`, { valor });
+  assert.equal((await pagar(24.85)).corpo.valorPago, 24.85);
+  assert.equal((await pagar(101)).status, 400);
+  assert.equal((await pagar(100)).corpo.valorPago, 124.85);
+  assert.equal((await pagar(0.01)).status, 400);
+  const { medidas } = (await api('GET', '/painel?inicio=2031-07-01&fim=2031-07-01')).corpo;
+  assert.deepEqual([medidas.ordensValor.total, medidas.ordensValor.item[0].total], [249.6, 249.6]);
 });
 
 test('entregar dando baixa no pagamento, e a ordem concluída e entregue aparece como Entregue', async () => {

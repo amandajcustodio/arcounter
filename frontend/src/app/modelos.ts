@@ -1,3 +1,5 @@
+import { exato } from './comum/reais';
+
 export type Categoria = 'Moeda' | 'Itens' | 'Armas';
 export const CATEGORIAS: Categoria[] = ['Moeda', 'Itens', 'Armas'];
 export const AMPLIFICADA = 5;
@@ -16,7 +18,7 @@ export interface MaterialReceita {
   quantidade: number;
 }
 
-/** Todos os valores em dinheiro são inteiros, em centavos. */
+/** Todos os valores em dinheiro são em centavos, com até 2 casas: R$ 0,416 são 41.6. */
 export interface Item {
   id: number;
   nome: string;
@@ -354,7 +356,7 @@ export interface ResumoOrdem {
 export const porcento = (parte: number, todo: number) => (todo ? Math.floor((parte / todo) * 100) : 0);
 
 export function resumir(ordem: Ordem): ResumoOrdem {
-  const somar = (fn: (l: LinhaOrdem) => number) => ordem.itens.reduce((s, l) => s + fn(l), 0);
+  const somar = (fn: (l: LinhaOrdem) => number) => exato(ordem.itens.reduce((s, l) => s + fn(l), 0));
   const total = somar((l) => l.quantidade);
   const concluidos = somar((l) => l.concluidos);
   const valorTotal = somar((l) => l.valorTotal);

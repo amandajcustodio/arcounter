@@ -5,7 +5,7 @@ const { carregarReceitas, montarPartes, consolidar } = require('./materiais');
 const { ARMA, lerFeitos, trocarPecas, paraGravar, datarFabricacao } = require('./conclusao');
 const { ROTULO_STATUS, nomeDaPeca, registrar, registrarFabricacao, descreverEdicao, listarHistorico } = require('./historico');
 const { EXIBICAO } = require('./clientes');
-const { ErroHttp, inteiro, centavos, lista, textoLivre, idDaRota, dia, momento } = require('./validacao');
+const { ErroHttp, inteiro, centavos, exato, lista, textoLivre, idDaRota, dia, momento } = require('./validacao');
 
 const STATUS = ['pendente', 'em_andamento', 'pausada', 'concluida', 'cancelada'];
 const ENCERRADAS = ['concluida', 'cancelada'];
@@ -15,9 +15,12 @@ const formatoDia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Pau
 const diaNoBrasil = (data) => formatoDia.format(new Date(data));
 const hoje = () => diaNoBrasil(Date.now());
 
-/** Centavos -> "R$ 150,50", para o histórico e os avisos. */
-const formatoReais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+/** Centavos -> "R$ 150,50" ou "R$ 0,416", para o histórico e os avisos. */
+const formatoReais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 });
 const emReais = (valor) => formatoReais.format(valor / 100).replace(/\s/g, ' ');
+
+/** Preço de uma unidade, com os attachments e upgrades. */
+const precoUnitario = (linha) => exato([...linha.attachments, ...linha.upgrades].reduce((soma, x) => soma + x.valor, linha.valorBase));
 
 /**
  * Status depois de uma mudança no andamento. Pausada, Cancelada e uma Concluída
@@ -77,8 +80,7 @@ async function carregarOrdens(consultar, id = null) {
       const feitos = lerFeitos({ ...linha, partesFeitas });
       const historico = (entregasPorLinha.get(linha.id) ?? []).map(({ linhaId, ...e }) => e);
       const entregue = historico.reduce((soma, e) => soma + e.quantidade, 0);
-      const extras = [...linha.attachments, ...linha.upgrades].reduce((soma, x) => soma + x.valor, 0);
-      const valorUnitario = linha.valorBase + extras;
+      const valorUnitario = precoUnitario(linha);
       return {
         ...linha,
         // Ordem encerrada: vale o que estava no cadastro quando ela foi encerrada.
@@ -88,9 +90,9 @@ async function carregarOrdens(consultar, id = null) {
         attachments: linha.attachments.map((a) => ({ ...a, concluidos: feitos[a.itemId] })),
         upgrades: linha.upgrades.map((u) => ({ ...u, concluidos: feitos[u.id] })),
         valorUnitario,
-        valorTotal: valorUnitario * linha.quantidade,
-        valorConcluido: valorUnitario * linha.concluidos,
-        valorEntregue: valorUnitario * entregue,
+        valorTotal: exato(valorUnitario * linha.quantidade),
+        valorConcluido: exato(valorUnitario * linha.concluidos),
+        valorEntregue: exato(valorUnitario * entregue),
         entregue,
         restante: linha.quantidade - entregue,
         entregas: historico,
@@ -105,7 +107,7 @@ async function carregarOrdens(consultar, id = null) {
       situacao: ordem.status === 'concluida' && itens.length && itens.every((l) => l.restante <= 0) ? 'entregue' : ordem.status,
       itens,
       pagamentos: pagos,
-      valorPago: pagos.reduce((soma, p) => soma + p.valor, 0),
+      valorPago: exato(pagos.reduce((soma, p) => soma + p.valor, 0)),
     };
   });
 }
@@ -564,7 +566,7 @@ function rotasOrdens(db) {
   /** O que ainda falta pagar da ordem; negativo se foi pago a mais. */
   const faltaPagar = async (consultar, ordemId) => {
     const [ordem] = await carregarOrdens(consultar, ordemId);
-    return ordem.itens.reduce((soma, l) => soma + l.valorTotal, 0) - ordem.valorPago;
+    return exato(ordem.itens.reduce((soma, l) => soma + l.valorTotal, 0) - ordem.valorPago);
   };
 
   const registrarPagamento = async (consultar, ordemId, valor, detalhe = '') => {
@@ -593,8 +595,7 @@ function rotasOrdens(db) {
       ]);
       await registrar(consultar, linha.ordemId, 'entrega', `Entregou ${quantidade}x ${linha.nome}${conta && `, da conta ${conta}`}`, { linhaId: linha.id });
       if (req.body.pago === true) {
-        const unitario = [...linha.attachments, ...linha.upgrades].reduce((soma, x) => soma + x.valor, linha.valorBase);
-        const valor = Math.min(unitario * quantidade, await faltaPagar(consultar, linha.ordemId));
+        const valor = Math.min(exato(precoUnitario(linha) * quantidade), await faltaPagar(consultar, linha.ordemId));
         if (valor > 0) await registrarPagamento(consultar, linha.ordemId, valor, `, junto com a entrega de ${quantidade}x ${linha.nome}`);
       }
       await atualizarStatus(consultar, linha.ordemId, linha.ordem);
@@ -652,8 +653,9 @@ function rotasOrdens(db) {
     if (!valor) throw new ErroHttp(400, 'Informe um valor pago maior que zero.');
     return valor;
   };
+  /** Se o que falta tem fração de centavo, dá para pagar o centavo cheio: ninguém transfere R$ 55,328. */
   const recusarExcesso = (valor, falta) => {
-    if (valor > falta) throw new ErroHttp(400, falta > 0 ? `Falta pagar só ${emReais(falta)} desta ordem.` : 'Não falta pagar nada desta ordem. Confira os preços dos itens.');
+    if (valor > Math.ceil(falta)) throw new ErroHttp(400, falta > 0 ? `Falta pagar só ${emReais(falta)} desta ordem.` : 'Não falta pagar nada desta ordem. Confira os preços dos itens.');
   };
 
   rotas.post('/ordens/:id/pagamentos', async (req, res) => {

@@ -43,7 +43,7 @@ async function registrarFabricacao(consultar, linha, parte, antes, depois) {
 /** O que mudou em um item da ordem, comparando a linha antes e depois. */
 function descreverEdicao(antes, depois) {
   const chaves = (l) => JSON.stringify([l.attachments.map((a) => a.itemId).sort(), l.upgrades.map((u) => u.id).sort()]);
-  const valor = (l) => [...l.attachments, ...l.upgrades].reduce((soma, x) => soma + x.valor, l.valorBase);
+  const valor = (l) => [...l.attachments, ...l.upgrades].reduce((soma, x) => soma + x.valor, l.valorBase).toFixed(2);
   const configuracao = chaves(antes) !== chaves(depois);
   return [
     antes.quantidade !== depois.quantidade && `quantidade ${antes.quantidade} → ${depois.quantidade}`,

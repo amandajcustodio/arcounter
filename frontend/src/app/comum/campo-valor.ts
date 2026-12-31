@@ -40,7 +40,7 @@ export class CampoValor {
 
   protected ler(campo: HTMLInputElement) {
     const valor = this.interpretar(campo.value);
-    campo.setCustomValidity(valor === null ? 'Digite um valor em reais, como 150,50.' : '');
+    campo.setCustomValidity(valor === null ? 'Digite um valor em reais, como 150,50, com até 4 casas decimais.' : '');
     this.valor.set(valor);
   }
 

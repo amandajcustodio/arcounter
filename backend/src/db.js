@@ -269,6 +269,13 @@ const MIGRACOES = {
     );
     CREATE INDEX idx_pagamentos_ordem ON pagamentos (ordem_id);
   `,
+  // Todo valor em dinheiro aceita frações de centavo: R$ 0,416 são 41.6 centavos.
+  '17-valores-com-mais-casas': `
+    ALTER TABLE itens ALTER COLUMN valor_venda TYPE NUMERIC(14, 2);
+    ALTER TABLE ordem_itens ALTER COLUMN valor_base TYPE NUMERIC(14, 2);
+    ALTER TABLE valores_upgrades ALTER COLUMN valor TYPE NUMERIC(14, 2);
+    ALTER TABLE pagamentos ALTER COLUMN valor TYPE NUMERIC(14, 2);
+  `,
 };
 
 /** Todas as tabelas de uma área. */

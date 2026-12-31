@@ -45,11 +45,15 @@ function inteiro(valor, campo, minimo) {
   return numero;
 }
 
-/** Valores em dinheiro trafegam e são guardados em centavos, sempre inteiros. */
+/** Tira o erro das contas com frações de centavo: 0.1 + 0.2 vira 0.3. */
+const exato = (valor) => Number(valor.toFixed(2));
+
+/** Valores em dinheiro trafegam e são guardados em centavos, com até 2 casas: R$ 0,416 são 41.6. */
 function centavos(valor, campo) {
   const numero = typeof valor === 'string' && valor.trim() !== '' ? Number(valor) : valor;
-  if (!Number.isInteger(numero) || numero < 0) throw new ErroHttp(400, `Informe ${campo} com um valor em reais válido.`);
+  if (typeof numero !== 'number' || !Number.isFinite(numero) || numero < 0) throw new ErroHttp(400, `Informe ${campo} com um valor em reais válido.`);
   if (numero > MAXIMO) throw new ErroHttp(400, `Valor alto demais para ${campo}.`);
+  if (exato(numero) !== numero) throw new ErroHttp(400, `Use no máximo 4 casas decimais para ${campo}.`);
   return numero;
 }
 
@@ -82,4 +86,4 @@ function email(valor) {
   return limpo;
 }
 
-module.exports = { ErroHttp, texto, email, inteiro, centavos, idDaRota, dia, momento, textoLivre, lista };
+module.exports = { ErroHttp, texto, email, inteiro, centavos, exato, idDaRota, dia, momento, textoLivre, lista };

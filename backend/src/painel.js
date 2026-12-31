@@ -1,8 +1,8 @@
 const express = require('express');
 const { carregarOrdens, diaNoBrasil } = require('./ordens');
-const { ErroHttp, dia, inteiro, lista } = require('./validacao');
+const { ErroHttp, dia, exato, inteiro, lista } = require('./validacao');
 
-const somar = (registros) => registros.reduce((s, r) => s + r.total, 0);
+const somar = (registros) => exato(registros.reduce((s, r) => s + r.total, 0));
 
 /** Soma os registros por grupo. "grupo" devolve { id, nome }. */
 function dividir(registros, grupo) {
@@ -10,7 +10,7 @@ function dividir(registros, grupo) {
   for (const r of registros) {
     const { id, nome } = grupo(r);
     const g = grupos.get(id) ?? { id, nome, total: 0 };
-    g.total += r.total;
+    g.total = exato(g.total + r.total);
     grupos.set(id, g);
   }
   return [...grupos.values()].sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));

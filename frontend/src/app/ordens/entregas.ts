@@ -2,7 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { Janela } from '../comum/janela';
 import { Passos } from '../comum/passos';
-import { reais } from '../comum/reais';
+import { exato, reais } from '../comum/reais';
 import { EscolherConta, OpcaoConta } from '../contas/escolher-conta';
 import { Entrega, LinhaOrdem, paraCampoDataHora, semConta, temPecas } from '../modelos';
 
@@ -102,7 +102,7 @@ export class Entregas {
     return limite.id === null ? `Sem conta, dá para entregar no máximo ${limite.maximo}.` : `A conta ${limite.nome} tem só ${limite.maximo}.`;
   });
   /** O valor desta entrega, até o que ainda falta pagar da ordem. */
-  protected readonly aPagar = computed(() => Math.max(0, Math.min(this.quantidade() * this.linha().valorUnitario, this.faltaPagar())));
+  protected readonly aPagar = computed(() => Math.max(0, Math.min(exato(this.quantidade() * this.linha().valorUnitario), this.faltaPagar())));
   /** 1 é sim e 0 é não. Ninguém vem marcado: um pagamento não pode ser suposto. */
   protected readonly pago = linkedSignal<LinhaOrdem, number | null | undefined>({ source: this.linha, computation: () => undefined });
   protected readonly opcoesPago = computed<OpcaoConta[]>(() => [

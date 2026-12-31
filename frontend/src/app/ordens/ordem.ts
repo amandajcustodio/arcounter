@@ -9,7 +9,7 @@ import { Guardar } from '../contas/guardar';
 import { Icone } from '../comum/icone';
 import { Janela } from '../comum/janela';
 import { Menu } from '../comum/menu';
-import { ReaisPipe, reais } from '../comum/reais';
+import { ReaisPipe, exato, reais } from '../comum/reais';
 import { Opcao, Seletor } from '../comum/seletor';
 import { Cadastro } from '../itens/cadastro';
 import { FotoItem } from '../itens/foto-item';
@@ -81,7 +81,7 @@ export class OrdemPagina implements OnInit {
     const ordem = this.ordem();
     return ordem && resumir(ordem);
   });
-  protected readonly faltaPagar = computed(() => (this.resumo()?.valorTotal ?? 0) - (this.resumo()?.valorPago ?? 0));
+  protected readonly faltaPagar = computed(() => exato((this.resumo()?.valorTotal ?? 0) - (this.resumo()?.valorPago ?? 0)));
   /** Tudo pronto, mas o status foi definido à mão e não mudou sozinho. */
   protected readonly podeConcluir = computed(() => {
     const [ordem, resumo] = [this.ordem(), this.resumo()];

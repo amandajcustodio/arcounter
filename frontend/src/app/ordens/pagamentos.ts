@@ -4,7 +4,7 @@ import { Api } from '../api';
 import { Avisos } from '../avisos';
 import { CampoValor } from '../comum/campo-valor';
 import { Janela } from '../comum/janela';
-import { ReaisPipe, reais } from '../comum/reais';
+import { ReaisPipe, exato, reais } from '../comum/reais';
 import { Ordem, Pagamento, paraCampoDataHora, resumir } from '../modelos';
 
 /** Registrar o que o cliente pagou da ordem, em parte ou tudo, e ver, corrigir ou excluir os pagamentos anteriores. */
@@ -23,7 +23,7 @@ import { Ordem, Pagamento, paraCampoDataHora, resumir } from '../modelos';
           @if (problema()) { <p class="atrasada" role="alert">{{ problema() }}</p> }
           <button type="submit" class="botao primario" [disabled]="ocupado() || !valor() || !!problema()">Registrar pagamento</button>
         </form>
-      } @else if (falta() < 0) {
+      } @else if (falta() <= -1) {
         <p class="tudo-entregue atrasada">{{ -falta() | reais }} pago a mais do que o total da ordem.</p>
       } @else if (r().valorTotal) {
         <p class="tudo-entregue">Tudo pago.</p>
@@ -67,10 +67,10 @@ export class Pagamentos {
   protected readonly paraCampoDataHora = paraCampoDataHora;
   protected readonly ocupado = signal(false);
   protected readonly r = computed(() => resumir(this.ordem()));
-  protected readonly falta = computed(() => this.r().valorTotal - this.r().valorPago);
+  protected readonly falta = computed(() => exato(this.r().valorTotal - this.r().valorPago));
   /** Sugere tudo o que falta; um pagamento parcial é só diminuir. */
   protected readonly valor = linkedSignal<number | null>(() => Math.max(0, this.falta()));
-  protected readonly problema = computed(() => ((this.valor() ?? 0) > this.falta() ? `Falta pagar só ${reais(this.falta())}.` : ''));
+  protected readonly problema = computed(() => ((this.valor() ?? 0) > Math.ceil(this.falta()) ? `Falta pagar só ${reais(this.falta())}.` : ''));
   /** Fecha a edição quando a ordem volta atualizada. */
   protected readonly emEdicao = linkedSignal<Ordem, number | null>({ source: this.ordem, computation: () => null });
   protected readonly valorNovo = signal<number | null>(null);

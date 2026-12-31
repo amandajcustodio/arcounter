@@ -126,4 +126,5 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
 - Os fabricados e os entregues do período contam pelo dia em que foram marcados ou entregues, também nas canceladas, com o valor
   que o item tem na ordem. Uma arma conta como fabricada no dia em que fica completa. Desmarcar tira dos registros mais novos.
   O que já estava fabricado antes de o sistema guardar o dia fica fora dos períodos, e o dashboard avisa quanto é.
-- No banco e na API, todo valor em dinheiro é um número inteiro de centavos.
+- No banco e na API, todo valor em dinheiro é em centavos. Preços, totais e pagamentos aceitam até 4 casas em reais: R$ 0,416 são
+  41.6 centavos. Nada é arredondado, mas uma diferença menor que 1 centavo entre o pago e o devido conta como acertada.
