@@ -93,6 +93,8 @@ app" desse Gmail). Para outro serviço, informe também `EMAIL_SERVIDOR` (porta 
 - Uma ordem pode ter um cliente. Excluir o cliente não apaga as ordens dele; elas ficam sem cliente.
 - Um cliente pode ter vários nicks e aparecer pelo nome, por um deles ou pelos dois ("Nome - Nick"), em todo o sistema, inclusive nas ordens antigas e no PDF.
   A busca encontra por qualquer um.
+- Na ficha de um item do catálogo, "Quem já comprou" lista os clientes, sem contar ordens canceladas. Uma arma junta todos os
+  níveis, e um attachment conta também quando foi encaixado em uma arma.
 - O total comprado por um cliente soma as ordens dele, menos as canceladas, pagas ou não.
 - O que foi fabricado é lançado em uma conta do jogo (ou sem conta, para informar depois). Um lançamento errado é desfeito na
   mesma janela, em "Tirar (corrigir)".

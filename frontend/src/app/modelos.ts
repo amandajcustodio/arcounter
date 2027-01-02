@@ -95,6 +95,21 @@ export interface Material {
   enquadramento: Enquadramento | null;
 }
 
+/** Quem já comprou um item do catálogo, sem contar ordens canceladas. */
+export interface Compradores {
+  clientes: {
+    id: number;
+    nome: string;
+    quantidade: number;
+    ordens: number;
+    ultimaCompra: string;
+    /** Os níveis comprados de uma arma, ou as armas em que o attachment foi encaixado. */
+    itens: { nome: string; quantidade: number }[];
+  }[];
+  /** Unidades em ordens sem cliente informado. */
+  semCliente: number;
+}
+
 /** O item, um attachment ou um upgrade, com o que cada fabricação gasta. */
 export interface Parte {
   tipo: 'item' | 'attachment' | 'upgrade';

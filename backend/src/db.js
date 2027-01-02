@@ -276,6 +276,11 @@ const MIGRACOES = {
     ALTER TABLE valores_upgrades ALTER COLUMN valor TYPE NUMERIC(14, 2);
     ALTER TABLE pagamentos ALTER COLUMN valor TYPE NUMERIC(14, 2);
   `,
+  // Para achar as ordens em que um item entrou, sozinho ou encaixado em uma arma.
+  '18-compradores-por-item': `
+    CREATE INDEX idx_ordem_itens_item ON ordem_itens (item_id);
+    CREATE INDEX idx_ordem_itens_attachments ON ordem_itens USING GIN (attachments jsonb_path_ops);
+  `,
 };
 
 /** Todas as tabelas de uma área. */

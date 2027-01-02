@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const { EXTENSOES } = require('./fotos');
 const { CATEGORIAS, NIVEL_AMPLIFICADA, catalogoComValores } = require('./catalogo');
+const { EXIBICAO } = require('./clientes');
 const { NOMES_ENCAIXES, nomeComNivel, validarConfiguracao } = require('./armas');
 const { carregarReceitas, montarPartes } = require('./materiais');
 const { ErroHttp, texto, textoLivre, inteiro, centavos, lista, idDaRota } = require('./validacao');
@@ -198,6 +199,41 @@ function rotasItens(db, fotos) {
       upgrades: item.upgrades.map((id) => ({ id, nome: arma?.upgrades.find((u) => u.id === id)?.nome ?? id })),
     };
     res.json(montarPartes(receitas, catalogo, linha));
+  });
+
+  /**
+   * Quem já comprou o item, da compra mais recente para a mais antiga. Uma arma vale por todos os níveis dela, e um
+   * attachment conta também quando foi encaixado em uma arma. Ordens canceladas não são compras.
+   */
+  rotas.get('/:id/compradores', async (req, res) => {
+    const item = await buscar(req.params.id);
+    const compras = await db.consultar(
+      `SELECT c.id, c.nome, o.id AS "ordemId", o.data_criacao AS data, oi.quantidade, i.nome AS item
+       FROM ordem_itens oi
+       JOIN ordens o ON o.id = oi.ordem_id
+       JOIN itens i ON i.id = oi.item_id
+       LEFT JOIN (SELECT id, ${EXIBICAO} AS nome FROM clientes) c ON c.id = o.cliente_id
+       WHERE o.status <> 'cancelada'
+         AND (oi.item_id IN (SELECT id FROM itens WHERE id = $1 OR (categoria = 'Armas' AND arma = $2)) OR oi.attachments @> $3::jsonb)
+       ORDER BY o.data_criacao DESC, o.id DESC, i.nivel, i.nome`,
+      [item.id, item.categoria === 'Armas' ? item.arma : null, JSON.stringify([{ itemId: item.id }])],
+    );
+    const somar = (linhas) => linhas.reduce((soma, l) => soma + l.quantidade, 0);
+    const porCliente = Map.groupBy(compras, (l) => l.id);
+    const semCliente = porCliente.get(null) ?? [];
+    porCliente.delete(null);
+    res.json({
+      clientes: [...porCliente].map(([id, linhas]) => ({
+        id,
+        nome: linhas[0].nome,
+        quantidade: somar(linhas),
+        ordens: new Set(linhas.map((l) => l.ordemId)).size,
+        ultimaCompra: linhas[0].data,
+        // Os níveis comprados da arma, ou as armas em que o attachment foi encaixado.
+        itens: [...Map.groupBy(linhas, (l) => l.item)].map(([nome, doItem]) => ({ nome, quantidade: somar(doItem) })),
+      })),
+      semCliente: somar(semCliente),
+    });
   });
 
   rotas.post('/', upload, async (req, res) => {

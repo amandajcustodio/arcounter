@@ -5,12 +5,13 @@ import { Avisos } from '../avisos';
 import { Janela } from '../comum/janela';
 import { ReaisPipe } from '../comum/reais';
 import { Catalogo, Item, Parte, ROTULO_RARIDADE, ROTULO_SLOT, rotuloNivel } from '../modelos';
+import { CompradoresItem } from './compradores';
 import { FotoItem } from './foto-item';
 import { Partes } from './partes';
 
 @Component({
   selector: 'app-detalhe-item',
-  imports: [Janela, FotoItem, Partes, ReaisPipe, DecimalPipe],
+  imports: [Janela, FotoItem, CompradoresItem, Partes, ReaisPipe, DecimalPipe],
   template: `
     <app-janela [titulo]="item().nome" (fechou)="fechou.emit()">
       <div class="ficha">
@@ -36,6 +37,9 @@ import { Partes } from './partes';
         <h3>Armas compatíveis</h3>
         <p>{{ compativeis() || 'Nenhuma' }}</p>
       }
+
+      <h3>Quem já comprou</h3>
+      <app-compradores [item]="item()" />
 
       <h3>Materiais para fabricar</h3>
       @if (item().nivel! > 1 && item().composicao.length) {

@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
-  Backup, Catalogo, Cliente, Conta, ContaAcesso, DadosAutenticador, DadosCliente, Entrada, EnvioConvite, Identidade, Item, LinhaPainel, NovaLinha, Ordem, Painel, Parte, SituacaoAcesso, Status,
+  Backup, Catalogo, Cliente, Compradores, Conta, ContaAcesso, DadosAutenticador, DadosCliente, Entrada, EnvioConvite, Identidade, Item, LinhaPainel, NovaLinha, Ordem, Painel, Parte, SituacaoAcesso, Status,
 } from './modelos';
 
 type Datas = Pick<Ordem, 'dataCriacao' | 'dataPrevista'>;
@@ -39,6 +39,7 @@ export class Api {
   criarBackup = () => this.post<Backup[]>('/backups', {});
   restaurarBackup = (id: number, manterPrecos: boolean) => this.post<{ removidos: number }>(`/backups/${id}/restaurar`, { manterPrecos });
 
+  compradoresDoItem = (id: number) => this.get<Compradores>(`/itens/${id}/compradores`);
   materiaisDoItem = (id: number) => this.get<Parte[]>(`/itens/${id}/materiais`);
 
   catalogo = () => this.get<Catalogo>('/catalogo');

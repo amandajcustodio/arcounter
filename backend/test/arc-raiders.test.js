@@ -537,3 +537,45 @@ test('arma e attachments são concluídos separados, e a unidade só fica pronta
   ordem = (await api('PUT', `/ordem-itens/${linhaId}`, { attachments: [] })).corpo;
   assert.deepEqual(estado(), [2, 2, 'concluida']);
 });
+
+test('compradores do item: todos os níveis da arma, attachments encaixados, sem canceladas', async () => {
+  const cliente = async (nome, extra = {}) => (await api('POST', '/clientes', { nome, ...extra })).corpo;
+  const ana = await cliente('Ana');
+  const bia = await cliente('Bia', { nicks: ['BiaGG'], nickExibido: 'BiaGG', nickComNome: true });
+  const caio = await cliente('Caio');
+  const comprar = (clienteId, dataCriacao, linhas) => novaOrdem(linhas, { dataCriacao, dataPrevista: '2026-06-30', clienteId });
+  const compradores = async (nome) => (await api('GET', `/itens/${id(nome)}/compradores`)).corpo;
+  const antes = { arma: (await compradores('Kettle 1')).semCliente, peca: (await compradores('Compensator II')).semCliente };
+
+  await comprar(ana.id, '2026-05-01', [
+    { itemId: id('Kettle 1'), quantidade: 2 },
+    { itemId: id('Kettle 4'), quantidade: 1, attachments: [id('Compensator II')] },
+  ]);
+  await comprar(ana.id, '2026-05-03', [{ itemId: id('Kettle 1'), quantidade: 3 }]);
+  await comprar(bia.id, '2026-05-10', [{ itemId: id('Kettle 4'), quantidade: 1 }, { itemId: id('Compensator II'), quantidade: 4 }]);
+  await comprar(null, '2026-05-11', [{ itemId: id('Kettle 1'), quantidade: 5 }]);
+  const cancelada = await comprar(caio.id, '2026-05-12', [{ itemId: id('Kettle 1'), quantidade: 9 }]);
+  await api('PUT', `/ordens/${cancelada.id}/status`, { status: 'cancelada' });
+
+  const [k1, k4, comp] = ['Kettle 1', 'Kettle 4', 'Compensator II'].map((n) => achar(n).nome);
+  const daArma = await compradores('Kettle 1');
+  assert.deepEqual(daArma.clientes, [
+    { id: bia.id, nome: 'Bia - BiaGG', quantidade: 1, ordens: 1, ultimaCompra: '2026-05-10', itens: [{ nome: k4, quantidade: 1 }] },
+    { id: ana.id, nome: 'Ana', quantidade: 6, ordens: 2, ultimaCompra: '2026-05-03', itens: [{ nome: k1, quantidade: 5 }, { nome: k4, quantidade: 1 }] },
+  ]);
+  assert.equal(daArma.semCliente - antes.arma, 5);
+  assert.deepEqual(await compradores('Kettle 4'), daArma, 'qualquer nível mostra a arma inteira');
+  const daPeca = await compradores('Compensator II');
+  assert.deepEqual(daPeca.clientes.map((c) => [c.nome, c.quantidade, c.itens]), [
+    ['Bia - BiaGG', 4, [{ nome: comp, quantidade: 4 }]],
+    ['Ana', 1, [{ nome: k4, quantidade: 1 }]],
+  ]);
+  assert.equal(daPeca.semCliente, antes.peca);
+
+  // Item sem compras, item que não existe, e cliente excluído, que vira "sem cliente".
+  assert.deepEqual(await compradores('Coins'), { clientes: [], semCliente: 0 });
+  assert.equal((await api('GET', '/itens/999999/compradores')).status, 404);
+  await api('DELETE', `/clientes/${bia.id}`);
+  const depois = await compradores('Kettle 1');
+  assert.deepEqual([depois.clientes.map((c) => c.nome), depois.semCliente - daArma.semCliente], [['Ana'], 1]);
+});
